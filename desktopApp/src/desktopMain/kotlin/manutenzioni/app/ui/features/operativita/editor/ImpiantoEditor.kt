@@ -2,7 +2,7 @@ package manutenzioni.app.ui.features.operativita.editor
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
@@ -17,195 +17,95 @@ import androidx.compose.ui.unit.sp
 import manutenzioni.app.ui.components.spreadsheet.DefaultMassiveGridDialogFactory
 import manutenzioni.app.ui.components.spreadsheet.MassiveGridDialogFactory
 import manutenzioni.app.ui.components.spreadsheet.MassiveGridTarget
-import manutenzioni.app.ui.features.operativita.*
 import manutenzioni.app.ui.features.operativita.editor.components.AttivitaCard
+import manutenzioni.app.ui.features.operativita.editor.components.ModificaAttivitaDialog
 import manutenzioni.app.ui.features.operativita.editor.sections.*
 import manutenzioni.domain.model.*
+import manutenzioni.domain.service.DefaultImpiantoFactory
+import manutenzioni.domain.service.ImpiantoFactory
 
 @Composable
 fun ImpiantoEditor(
-    componentiStandard: List<ComponenteStandard> = emptyList(),
+    @Suppress("UNUSED_PARAMETER") componentiStandard: List<ComponenteStandard> = emptyList(),
     impianto: Impianto,
     isNew: Boolean = impianto.codIntervento.isBlank(),
     isReadOnlyAdminFields: Boolean = false,
     catalogoApprovato: List<ComponenteApprovato> = emptyList(),
     gridDialogFactory: MassiveGridDialogFactory = DefaultMassiveGridDialogFactory.shared,
-    onAggiungiComponenteAQuadro: ((QuadroBT, InterruttoreBT) -> Unit)? = null,
-    onSostituisciInterruttoriInQuadro: ((QuadroBT, List<InterruttoreBT>) -> Unit)? = null,
-    onSostituisciProduttore: ((QuadroBT, String, VarianteProdotto) -> Unit)? = null,
-    onAggiungiLampadaAEmergenza: ((ImpiantoEmergenza, LampadaEmergenza) -> Unit)? = null,
-    onAggiungiLampadeAEmergenza: ((ImpiantoEmergenza, List<LampadaEmergenza>) -> Unit)? = null,
-    onAggiornaLampadaInEmergenza: ((ImpiantoEmergenza, LampadaEmergenza) -> Unit)? = null,
-    onSostituisciLampadeInEmergenza: ((ImpiantoEmergenza, List<LampadaEmergenza>) -> Unit)? = null,
-    onAggiungiDispositiviAdAntincendio: ((RilevazioneAntincendio, List<DispositivoRilevazione>) -> Unit)? = null,
-    onAggiornaDispositivoInAntincendio: ((RilevazioneAntincendio, DispositivoRilevazione) -> Unit)? = null,
-    onSostituisciDispositiviInAntincendio: ((RilevazioneAntincendio, List<DispositivoRilevazione>) -> Unit)? = null,
+    sectionFactory: ImpiantoSectionFactory = DefaultImpiantoSectionFactory.shared,
+    impiantoFactory: ImpiantoFactory = DefaultImpiantoFactory.shared,
+    onPersistImpiantoImmediate: ((Impianto, String) -> Unit)? = null,
+    onRegistraComponenteCatalogo: ((InterruttoreBT) -> Unit)? = null,
     onExportStandaloneTechnicalSheet: ((Impianto) -> Unit)? = null,
     onSave: (Impianto, Boolean) -> Unit,
     onCancel: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var activeMassiveGrid by remember { mutableStateOf<MassiveGridTarget?>(null) }
-    var interruttoreInModifica by remember { mutableStateOf<InterruttoreBT?>(null) }
-    var lampadaInModifica by remember { mutableStateOf<LampadaEmergenza?>(null) }
-    var dispositivoToEdit by remember { mutableStateOf<DispositivoRilevazione?>(null) }
+    var singleComponentInModifica by remember { mutableStateOf<Any?>(null) }
+    var attivitaInModificaIndex by remember { mutableStateOf<Int?>(null) }
 
+    var editingImpianto by remember(impianto) {
+        mutableStateOf(impiantoFactory.normalize(impianto))
+    }
     var codIntervento by remember(impianto) { mutableStateOf(impianto.codIntervento) }
     var nomeCompleto by remember(impianto) { mutableStateOf(impianto.nomeCompleto) }
     var premessa by remember(impianto) { mutableStateOf(impianto.premessa ?: "") }
     var noteSpecifiche by remember(impianto) { mutableStateOf(impianto.noteSpecifiche ?: "") }
-    var attivitaList by remember(impianto) { mutableStateOf(impianto.listaAttivita) }
-
-    var siglaQuadro by remember(impianto) { mutableStateOf((impianto as? QuadroBT)?.sigla ?: "") }
-    var descrizioneQuadro by remember(impianto) { mutableStateOf((impianto as? QuadroBT)?.descrizioneQuadro ?: "") }
-    var interruttoriQuadro by remember(impianto) { mutableStateOf((impianto as? QuadroBT)?.listaInterruttori ?: emptyList()) }
-
-    var lampadeEmergenza by remember(impianto) { mutableStateOf((impianto as? ImpiantoEmergenza)?.listaLampade ?: emptyList()) }
 
     var propagaModifiche by remember { mutableStateOf(false) }
     var codInterventoError by remember { mutableStateOf(false) }
     var nomeCompletoError by remember { mutableStateOf(false) }
 
-    // Polymorphic properties from Milestone 1 (0 string-sniffing heuristics)
-    val isQuadro = impianto.isQuadro || (isNew && codIntervento.trim().equals("Q", ignoreCase = true))
-    val isEmergenza = impianto.isEmergenza || (isNew && (codIntervento.trim().equals("EM", ignoreCase = true) || codIntervento.trim().equals("IS", ignoreCase = true)))
-    val isQuadroMQT = impianto.isQuadroMqt || (isNew && codIntervento.trim().equals("QMT", ignoreCase = true))
-    val isAntincendio = impianto.isAntincendio || (isNew && codIntervento.trim().equals("RI", ignoreCase = true))
-
-    var tipoInterruttoreMQT by remember(impianto) {
-        mutableStateOf((impianto as? QuadroMQT)?.tipoInterruttore ?: MqtSwitchType.SF6)
-    }
-
-    var dispositiviAntincendio by remember(impianto) {
-        mutableStateOf((impianto as? RilevazioneAntincendio)?.listaDispositivi ?: emptyList())
-    }
-    var antincendioConfig by remember(impianto) {
-        mutableStateOf(
-            (impianto as? RilevazioneAntincendio) ?: RilevazioneAntincendio(
-                id = impianto.id,
-                codIntervento = codIntervento.trim().ifBlank { "RI" },
-                nomeCompleto = nomeCompleto.trim().ifBlank { "Impianto rilevazione incendi" },
-                premessa = premessa.ifBlank { null },
-                listaAttivita = attivitaList,
-                listaNormative = impianto.listaNormative,
-                cantiereId = impianto.cantiereId,
-                quantita = 1,
-                noteSpecifiche = noteSpecifiche.ifBlank { null },
-                listaDispositivi = dispositiviAntincendio
-            )
-        )
-    }
-
-    val currentQuadro = (impianto as? QuadroBT) ?: QuadroBT(
-        id = impianto.id,
-        codIntervento = codIntervento.trim().ifBlank { "Q" },
-        nomeCompleto = nomeCompleto.trim().ifBlank { "Quadro" },
-        premessa = premessa.ifBlank { null },
-        listaAttivita = attivitaList,
-        listaNormative = impianto.listaNormative,
-        cantiereId = impianto.cantiereId,
-        quantita = 1,
-        noteSpecifiche = noteSpecifiche.ifBlank { null },
-        sigla = siglaQuadro.trim(),
-        descrizioneQuadro = descrizioneQuadro.trim(),
-        listaInterruttori = interruttoriQuadro
+    val sectionRenderState = ImpiantoSectionRenderState(
+        impianto = editingImpianto,
+        catalogoApprovato = catalogoApprovato,
+        onUpdateImpianto = { updated ->
+            editingImpianto = updated
+            codIntervento = updated.codIntervento
+            nomeCompleto = updated.nomeCompleto
+            premessa = updated.premessa ?: ""
+            noteSpecifiche = updated.noteSpecifiche ?: ""
+        },
+        onOpenGrid = { target -> activeMassiveGrid = target },
+        onCloseGrid = { activeMassiveGrid = null },
+        onEditSingleComponent = { item -> singleComponentInModifica = item },
+        onPersistImmediate = onPersistImpiantoImmediate,
+        onRegistraComponenteCatalogo = onRegistraComponenteCatalogo,
+        onExportStandaloneTechnicalSheet = onExportStandaloneTechnicalSheet
     )
 
-    val currentEmergenza = (impianto as? ImpiantoEmergenza) ?: ImpiantoEmergenza(
-        id = impianto.id,
-        codIntervento = codIntervento.trim().ifBlank { "EM" },
-        nomeCompleto = nomeCompleto.trim().ifBlank { "Illuminazione emergenza" },
-        premessa = premessa.ifBlank { null },
-        listaAttivita = attivitaList,
-        listaNormative = impianto.listaNormative,
-        cantiereId = impianto.cantiereId,
-        quantita = 1,
-        noteSpecifiche = noteSpecifiche.ifBlank { null },
-        listaLampade = lampadeEmergenza
+    // Dispatch polimorfico via Factory per Alert singolo componente
+    sectionFactory.RenderSingleItemDialog(
+        item = singleComponentInModifica,
+        state = sectionRenderState,
+        onDismiss = { singleComponentInModifica = null }
     )
 
-    val currentAntincendio = antincendioConfig.copy(
-        id = impianto.id,
-        codIntervento = codIntervento.trim().ifBlank { "RI" },
-        nomeCompleto = nomeCompleto.trim().ifBlank { "Impianto rilevazione incendi" },
-        premessa = premessa.ifBlank { null },
-        listaAttivita = attivitaList,
-        listaNormative = impianto.listaNormative,
-        cantiereId = impianto.cantiereId,
-        quantita = 1,
-        noteSpecifiche = noteSpecifiche.ifBlank { null },
-        listaDispositivi = dispositiviAntincendio
-    )
-
-    // Dialog puntuali (Alert) per la modifica del singolo componente su ciascun Technical Attachment
-    if (interruttoreInModifica != null && isQuadro) {
-        ModificaComponenteDialog(
-            quadro = currentQuadro.copy(
-                sigla = siglaQuadro.trim(),
-                descrizioneQuadro = descrizioneQuadro.trim(),
-                listaInterruttori = interruttoriQuadro
-            ),
-            interruttore = interruttoreInModifica!!,
-            onDismiss = { interruttoreInModifica = null },
-            onConferma = { interruttoreAggiornato ->
-                val idx = interruttoriQuadro.indexOfFirst { it.id == interruttoreAggiornato.id }
-                if (idx >= 0) {
-                    val mList = interruttoriQuadro.toMutableList()
-                    mList[idx] = interruttoreAggiornato
-                    interruttoriQuadro = mList
-                }
-                interruttoreInModifica = null
-            }
-        )
-    }
-
-    if (lampadaInModifica != null && isEmergenza) {
-        ModificaLampadaDialog(
-            impianto = currentEmergenza.copy(listaLampade = lampadeEmergenza),
-            lampada = lampadaInModifica!!,
-            onDismiss = { lampadaInModifica = null },
-            onConferma = { lampadaAggiornata ->
-                val idx = lampadeEmergenza.indexOfFirst { it.id == lampadaAggiornata.id }
-                if (idx >= 0) {
-                    val mList = lampadeEmergenza.toMutableList()
-                    mList[idx] = lampadaAggiornata
-                    lampadeEmergenza = mList
-                }
-                onAggiornaLampadaInEmergenza?.invoke(
-                    currentEmergenza.copy(listaLampade = lampadeEmergenza),
-                    lampadaAggiornata
-                )
-                lampadaInModifica = null
-            }
-        )
-    }
-
-    if (dispositivoToEdit != null && isAntincendio) {
-        AggiungiDispositivoDialog(
-            dispositivoIniziale = dispositivoToEdit!!,
-            dispositiviEsistenti = dispositiviAntincendio,
-            onDismiss = { dispositivoToEdit = null },
-            onConfirm = { dispSalvato ->
-                val idx = dispositiviAntincendio.indexOfFirst { it.id == dispSalvato.id }
-                if (idx >= 0) {
-                    val mList = dispositiviAntincendio.toMutableList()
-                    mList[idx] = dispSalvato
-                    dispositiviAntincendio = mList
-                }
-                onAggiornaDispositivoInAntincendio?.invoke(
-                    currentAntincendio.copy(listaDispositivi = dispositiviAntincendio),
-                    dispSalvato
-                )
-                dispositivoToEdit = null
-            }
-        )
-    }
-
-    // Dispatch centralizzato via Factory Pattern per tutte le viste tabellari unificate
+    // Dispatch polimorfico via Factory per tutte le viste tabellari unificate
     gridDialogFactory.Show(
         target = activeMassiveGrid,
         onDismiss = { activeMassiveGrid = null }
     )
+
+    val editIndex = attivitaInModificaIndex
+    val attivitaToEdit = editIndex?.let { editingImpianto.listaAttivita.getOrNull(it) }
+    if (editIndex != null && attivitaToEdit != null) {
+        ModificaAttivitaDialog(
+            numeroAttivita = if (attivitaToEdit.nAttivita > 0) attivitaToEdit.nAttivita else editIndex + 1,
+            attivita = attivitaToEdit,
+            onDismiss = { attivitaInModificaIndex = null },
+            onConfirm = { updated ->
+                val nextList = editingImpianto.listaAttivita.toMutableList().also { it[editIndex] = updated }
+                editingImpianto = editingImpianto.copyWithBasicParams(listaAttivita = nextList)
+                attivitaInModificaIndex = null
+            }
+        )
+    }
+
+    val sectionProviders = remember(editingImpianto, sectionFactory) {
+        sectionFactory.providersForEditor(editingImpianto)
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
@@ -215,23 +115,40 @@ fun ImpiantoEditor(
         item {
             GeneralEditorSection(
                 codIntervento = codIntervento,
-                onCodInterventoChange = {
-                    codIntervento = it
+                onCodInterventoChange = { nextCod ->
+                    codIntervento = nextCod
                     codInterventoError = false
+                    editingImpianto = impiantoFactory.createFromBasicParams(
+                        base = editingImpianto,
+                        codIntervento = nextCod,
+                        nomeCompleto = nomeCompleto,
+                        premessa = premessa.ifBlank { null },
+                        noteSpecifiche = noteSpecifiche.ifBlank { null }
+                    )
                 },
                 nomeCompleto = nomeCompleto,
-                onNomeCompletoChange = {
-                    nomeCompleto = it
+                onNomeCompletoChange = { nextNome ->
+                    nomeCompleto = nextNome
                     nomeCompletoError = false
+                    editingImpianto = editingImpianto.copyWithBasicParams(nomeCompleto = nextNome)
                 },
                 premessa = premessa,
-                onPremessaChange = { premessa = it },
-                siglaQuadro = siglaQuadro,
-                onSiglaQuadroChange = { siglaQuadro = it },
-                descrizioneQuadro = descrizioneQuadro,
-                onDescrizioneQuadroChange = { descrizioneQuadro = it },
-                isQuadro = isQuadro,
-                isEmergenza = isEmergenza,
+                onPremessaChange = { nextPrem ->
+                    premessa = nextPrem
+                    editingImpianto = editingImpianto.copyWithBasicParams(premessa = nextPrem.ifBlank { null })
+                },
+                siglaQuadro = (editingImpianto as? QuadroBT)?.sigla ?: "",
+                onSiglaQuadroChange = { nextSigla ->
+                    val q = editingImpianto as? QuadroBT
+                    if (q != null) editingImpianto = q.copy(sigla = nextSigla)
+                },
+                descrizioneQuadro = (editingImpianto as? QuadroBT)?.descrizioneQuadro ?: "",
+                onDescrizioneQuadroChange = { nextDesc ->
+                    val q = editingImpianto as? QuadroBT
+                    if (q != null) editingImpianto = q.copy(descrizioneQuadro = nextDesc)
+                },
+                isQuadro = editingImpianto.isQuadro,
+                isEmergenza = editingImpianto.isEmergenza,
                 isNew = isNew,
                 isReadOnlyAdminFields = isReadOnlyAdminFields,
                 codInterventoError = codInterventoError,
@@ -243,85 +160,22 @@ fun ImpiantoEditor(
                     codInterventoError = codIntervento.isBlank()
                     nomeCompletoError = nomeCompleto.isBlank()
                     if (!hasError) {
-                        val savedCod = codIntervento.trim().uppercase()
-                        val savedNome = nomeCompleto.trim()
-                        val savedPremessa = premessa.ifBlank { null }
-                        val savedNote = noteSpecifiche.ifBlank { null }
-
-                        val updated: Impianto = when {
-                            isQuadro -> {
-                                QuadroBT(
-                                    id = impianto.id,
-                                    codIntervento = savedCod,
-                                    nomeCompleto = savedNome,
-                                    premessa = savedPremessa,
-                                    listaAttivita = attivitaList,
-                                    listaNormative = impianto.listaNormative,
-                                    cantiereId = impianto.cantiereId,
-                                    quantita = 1,
-                                    noteSpecifiche = savedNote,
-                                    sigla = siglaQuadro.trim(),
-                                    descrizioneQuadro = descrizioneQuadro.trim(),
-                                    listaInterruttori = interruttoriQuadro
-                                )
-                            }
-                            isEmergenza -> {
-                                ImpiantoEmergenza(
-                                    id = impianto.id,
-                                    codIntervento = savedCod,
-                                    nomeCompleto = savedNome,
-                                    premessa = savedPremessa,
-                                    listaAttivita = attivitaList,
-                                    listaNormative = impianto.listaNormative,
-                                    cantiereId = impianto.cantiereId,
-                                    quantita = 1,
-                                    noteSpecifiche = savedNote,
-                                    listaLampade = lampadeEmergenza
-                                )
-                            }
-                            isQuadroMQT -> {
-                                val baseMqt = (impianto as? QuadroMQT) ?: QuadroMQT(
-                                    id = impianto.id,
-                                    codIntervento = savedCod,
-                                    nomeCompleto = savedNome,
-                                    premessa = savedPremessa,
-                                    listaAttivita = attivitaList,
-                                    listaNormative = impianto.listaNormative,
-                                    cantiereId = impianto.cantiereId,
-                                    quantita = 1,
-                                    noteSpecifiche = savedNote
-                                )
-                                baseMqt.copy(
-                                    codIntervento = savedCod,
-                                    nomeCompleto = savedNome,
-                                    premessa = savedPremessa,
-                                    quantita = 1,
-                                    noteSpecifiche = savedNote,
-                                    listaAttivita = attivitaList
-                                ).withTipoInterruttore(tipoInterruttoreMQT)
-                            }
-                            isAntincendio -> {
-                                currentAntincendio.copy(
-                                    codIntervento = savedCod,
-                                    nomeCompleto = savedNome,
-                                    premessa = savedPremessa,
-                                    quantita = 1,
-                                    noteSpecifiche = savedNote,
-                                    listaAttivita = attivitaList,
-                                    listaDispositivi = dispositiviAntincendio
-                                )
-                            }
-                            else -> {
-                                impianto.copyWithBasicParams(
-                                    codIntervento = savedCod,
-                                    nomeCompleto = savedNome,
-                                    premessa = savedPremessa,
-                                    quantita = 1,
-                                    noteSpecifiche = savedNote,
-                                    listaAttivita = attivitaList
-                                )
-                            }
+                        val trimmedBase = when (val curr = editingImpianto) {
+                            is QuadroBT -> curr.copy(
+                                sigla = curr.sigla.trim(),
+                                descrizioneQuadro = curr.descrizioneQuadro.trim()
+                            )
+                            else -> curr
                         }
+                        val updated = impiantoFactory.createFromBasicParams(
+                            base = trimmedBase,
+                            codIntervento = codIntervento.trim().uppercase(),
+                            nomeCompleto = nomeCompleto.trim(),
+                            premessa = premessa.ifBlank { null },
+                            listaAttivita = editingImpianto.listaAttivita,
+                            quantita = 1,
+                            noteSpecifiche = noteSpecifiche.ifBlank { null }
+                        )
                         onSave(updated, propagaModifiche)
                     }
                 },
@@ -329,134 +183,9 @@ fun ImpiantoEditor(
             )
         }
 
-        if (isQuadroMQT) {
-            item {
-                QuadroMqtEditorSection(
-                    tipoInterruttore = tipoInterruttoreMQT,
-                    onTipoInterruttoreChange = { tipoInterruttoreMQT = it }
-                )
-            }
-        }
-
-        if (isQuadro) {
-            item {
-                val snapshotQuadro = currentQuadro.copy(
-                    sigla = siglaQuadro.trim(),
-                    descrizioneQuadro = descrizioneQuadro.trim(),
-                    listaInterruttori = interruttoriQuadro
-                )
-                QuadroBtEditorSection(
-                    quadro = snapshotQuadro,
-                    interruttori = interruttoriQuadro,
-                    onInterruttoriChange = { interruttoriQuadro = it },
-                    catalogoApprovato = catalogoApprovato,
-                    onOpenGrid = {
-                        activeMassiveGrid = MassiveGridTarget.QuadroBtInterruttori(
-                            quadro = snapshotQuadro,
-                            interruttori = interruttoriQuadro,
-                            onConfirm = { nuoviInterruttori ->
-                                interruttoriQuadro = nuoviInterruttori
-                                activeMassiveGrid = null
-                                onSostituisciInterruttoriInQuadro?.invoke(
-                                    snapshotQuadro.copy(listaInterruttori = nuoviInterruttori),
-                                    nuoviInterruttori
-                                )
-                            }
-                        )
-                    },
-                    onEditInterruttore = { interruttoreInModifica = it },
-                    onSostituisciProduttore = onSostituisciProduttore,
-                    onAggiungiComponenteAQuadro = onAggiungiComponenteAQuadro,
-                    onExportStandalonePdf = {
-                        onExportStandaloneTechnicalSheet?.invoke(snapshotQuadro)
-                    }
-                )
-            }
-        }
-
-        if (isEmergenza) {
-            item {
-                val snapshotEmergenza = currentEmergenza.copy(listaLampade = lampadeEmergenza)
-                EmergenzaEditorSection(
-                    currentEmergenza = snapshotEmergenza,
-                    lampade = lampadeEmergenza,
-                    onLampadeChange = { lampadeEmergenza = it },
-                    codIntervento = codIntervento,
-                    onOpenGrid = {
-                        activeMassiveGrid = MassiveGridTarget.EmergenzaLampade(
-                            impianto = snapshotEmergenza,
-                            lampade = lampadeEmergenza,
-                            onConfirm = { nuoveLampade ->
-                                lampadeEmergenza = nuoveLampade
-                                activeMassiveGrid = null
-                                onSostituisciLampadeInEmergenza?.invoke(
-                                    snapshotEmergenza.copy(listaLampade = nuoveLampade),
-                                    nuoveLampade
-                                )
-                            }
-                        )
-                    },
-                    onEditLampada = { lampadaInModifica = it },
-                    onAggiungiLampadeAEmergenza = onAggiungiLampadeAEmergenza,
-                    onAggiungiLampadaAEmergenza = onAggiungiLampadaAEmergenza,
-                    onExportStandalonePdf = {
-                        onExportStandaloneTechnicalSheet?.invoke(
-                            snapshotEmergenza.copy(
-                                codIntervento = codIntervento,
-                                nomeCompleto = nomeCompleto
-                            )
-                        )
-                    }
-                )
-            }
-        }
-
-        if (isAntincendio) {
-            item {
-                AntincendioEditorSection(
-                    impianto = currentAntincendio,
-                    onImpiantoConfigChange = { updatedConfig ->
-                        val verbaleChanged = updatedConfig.tipoVerbale != antincendioConfig.tipoVerbale
-                        antincendioConfig = updatedConfig
-                        if (verbaleChanged) {
-                            attivitaList = when (updatedConfig.tipoVerbale) {
-                                TipoVerbaleRi.VERIFICA_INIZIALE_A ->
-                                    manutenzioni.domain.service.rules.Uni11224RiCatalog.LISTA_A3_CONTROLLI_SISTEMA
-                                TipoVerbaleRi.VERIFICA_PERIODICA_B ->
-                                    manutenzioni.domain.service.rules.Uni11224RiCatalog.LISTA_B2_VERIFICA_PERIODICA_SISTEMA
-                            }
-                        }
-                    },
-                    dispositivi = dispositiviAntincendio,
-                    onDispositiviChange = { dispositiviAntincendio = it },
-                    onOpenGrid = {
-                        activeMassiveGrid = MassiveGridTarget.AntincendioDispositivi(
-                            dispositivi = dispositiviAntincendio,
-                            onConfirm = { listaAggiornata ->
-                                val snapshotAntincendio = currentAntincendio.copy(listaDispositivi = listaAggiornata)
-                                dispositiviAntincendio = listaAggiornata
-                                activeMassiveGrid = null
-                                onSostituisciDispositiviInAntincendio?.invoke(
-                                    snapshotAntincendio,
-                                    listaAggiornata
-                                )
-                            }
-                        )
-                    },
-                    onEditDispositivo = { disp ->
-                        dispositivoToEdit = disp
-                    },
-                    onExportStandalonePdf = {
-                        onExportStandaloneTechnicalSheet?.invoke(
-                            currentAntincendio.copy(
-                                codIntervento = codIntervento,
-                                nomeCompleto = nomeCompleto,
-                                listaDispositivi = dispositiviAntincendio
-                            )
-                        )
-                    }
-                )
-            }
+        // Sezioni specializzate risolte dinamicamente via ImpiantoSectionFactory (OCP)
+        items(sectionProviders, key = { it::class.qualifiedName ?: it.hashCode() }) { provider ->
+            provider.RenderEditorSection(state = sectionRenderState)
         }
 
         // Sezione Attività (header unificato: apre direttamente la tabella pre-caricata via Factory)
@@ -467,7 +196,7 @@ fun ImpiantoEditor(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Attività di Manutenzione (${attivitaList.size})",
+                    text = "Attività di Manutenzione (${editingImpianto.listaAttivita.size})",
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
                     color = MaterialTheme.colors.primary
@@ -478,9 +207,9 @@ fun ImpiantoEditor(
                             codIntervento = codIntervento,
                             nomeImpianto = nomeCompleto,
                             isGlobalTemplate = !isReadOnlyAdminFields,
-                            attivita = attivitaList,
+                            attivita = editingImpianto.listaAttivita,
                             onConfirm = { nuoveAttivita ->
-                                attivitaList = nuoveAttivita
+                                editingImpianto = editingImpianto.copyWithBasicParams(listaAttivita = nuoveAttivita)
                                 activeMassiveGrid = null
                             }
                         )
@@ -503,17 +232,28 @@ fun ImpiantoEditor(
             }
         }
 
-        itemsIndexed(attivitaList) { index, att ->
-            AttivitaCard(
-                numeroAttivita = if (att.nAttivita > 0) att.nAttivita else index + 1,
-                attivita = att,
-                onUpdate = { updated ->
-                    attivitaList = attivitaList.toMutableList().also { it[index] = updated }
-                },
-                onDelete = {
-                    attivitaList = attivitaList.toMutableList().also { it.removeAt(index) }
+        item {
+            if (editingImpianto.listaAttivita.isEmpty()) {
+                Text(
+                    text = "Nessuna attività presente. Clicca 'Gestisci Attività in Tabella' per inserirle.",
+                    fontSize = 12.sp,
+                    color = Color.Gray
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    editingImpianto.listaAttivita.forEachIndexed { index, att ->
+                        AttivitaCard(
+                            numeroAttivita = if (att.nAttivita > 0) att.nAttivita else index + 1,
+                            attivita = att,
+                            onEdit = { attivitaInModificaIndex = index },
+                            onDelete = {
+                                val nextList = editingImpianto.listaAttivita.toMutableList().also { it.removeAt(index) }
+                                editingImpianto = editingImpianto.copyWithBasicParams(listaAttivita = nextList)
+                            }
+                        )
+                    }
                 }
-            )
+            }
         }
     }
 }

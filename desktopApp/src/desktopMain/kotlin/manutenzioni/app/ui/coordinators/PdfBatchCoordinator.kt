@@ -137,9 +137,7 @@ class PdfBatchCoordinator(
                     dataCreazione = nowTimestamp,
                     cartellaOutput = targetOutputDir.absolutePath,
                     elencoFilePdf = allGeneratedFiles.map { it.absolutePath },
-                    riepilogoImpianti = impiantiDaGenerare.map { imp ->
-                        if (imp is QuadroBT && imp.sigla.isNotBlank()) "${imp.codIntervento}-${imp.sigla}" else imp.codIntervento
-                    }
+                    riepilogoImpianti = impiantiDaGenerare.map { imp -> imp.filePrefix }
                 )
                 withContext(ioDispatcher) {
                     try {

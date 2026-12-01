@@ -25,8 +25,8 @@ fun QuadroBtEditorSection(
     catalogoApprovato: List<ComponenteApprovato>,
     onOpenGrid: () -> Unit,
     onEditInterruttore: (InterruttoreBT) -> Unit,
-    onSostituisciProduttore: ((QuadroBT, String, VarianteProdotto) -> Unit)?,
-    onAggiungiComponenteAQuadro: ((QuadroBT, InterruttoreBT) -> Unit)?,
+    onPersistImmediate: ((QuadroBT, String) -> Unit)? = null,
+    onRegistraComponenteCatalogo: ((InterruttoreBT) -> Unit)? = null,
     onExportStandalonePdf: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
@@ -113,7 +113,6 @@ fun QuadroBtEditorSection(
                             alternative.forEach { alt ->
                                 DropdownMenuItem(
                                     onClick = {
-                                        onSostituisciProduttore?.invoke(quadro, interruttore.id, alt)
                                         val idx = interruttori.indexOfFirst { it.id == interruttore.id }
                                         if (idx >= 0) {
                                             val mList = interruttori.toMutableList()
@@ -123,6 +122,10 @@ fun QuadroBtEditorSection(
                                                 note = alt.serie?.let { "Serie: $it" } ?: interruttore.note
                                             )
                                             onInterruttoriChange(mList)
+                                            onPersistImmediate?.invoke(
+                                                quadro.copy(listaInterruttori = mList),
+                                                "✓ Sostituito con ${alt.produttore} ${alt.codice}"
+                                            )
                                         }
                                         menuAlternativeExpanded = false
                                     }
@@ -156,7 +159,11 @@ fun QuadroBtEditorSection(
             )
             val nuovaLista = interruttori + duplicato
             onInterruttoriChange(nuovaLista)
-            onAggiungiComponenteAQuadro?.invoke(quadro.copy(listaInterruttori = nuovaLista), duplicato)
+            onRegistraComponenteCatalogo?.invoke(duplicato)
+            onPersistImmediate?.invoke(
+                quadro.copy(listaInterruttori = nuovaLista),
+                "✓ Componente '${duplicato.nome}' clonato nel quadro"
+            )
         },
         onDeleteItem = { interruttore ->
             onInterruttoriChange(interruttori - interruttore)

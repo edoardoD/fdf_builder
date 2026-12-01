@@ -179,20 +179,11 @@ class ManutenzioniViewModel(
     fun saveImpianto(impianto: Impianto) = impiantoCoordinator.saveImpianto(impianto)
     fun deleteImpianto(id: String) = impiantoCoordinator.deleteImpianto(id)
     fun updateImpiantoGlobale(impianto: Impianto) = impiantoCoordinator.updateImpiantoGlobale(impianto)
-    fun aggiungiInterruttoreAQuadro(quadro: QuadroBT, interruttore: InterruttoreBT) = impiantoCoordinator.aggiungiInterruttoreAQuadro(quadro, interruttore)
-    fun aggiungiLampadaAEmergenza(impianto: ImpiantoEmergenza, lampada: LampadaEmergenza) = impiantoCoordinator.aggiungiLampadaAEmergenza(impianto, lampada)
-    fun aggiungiLampadeAEmergenza(impianto: ImpiantoEmergenza, lampade: List<LampadaEmergenza>) = impiantoCoordinator.aggiungiLampadeAEmergenza(impianto, lampade)
-    fun aggiornaLampadaInEmergenza(impianto: ImpiantoEmergenza, lampadaAggiornata: LampadaEmergenza) = impiantoCoordinator.aggiornaLampadaInEmergenza(impianto, lampadaAggiornata)
-    fun sostituisciProduttoreComponente(quadro: QuadroBT, interruttoreId: String, nuovaVariante: VarianteProdotto) = impiantoCoordinator.sostituisciProduttoreComponente(quadro, interruttoreId, nuovaVariante)
-    fun aggiungiDispositivoAdAntincendio(impianto: RilevazioneAntincendio, dispositivo: DispositivoRilevazione) = impiantoCoordinator.aggiungiDispositivoAdAntincendio(impianto, dispositivo)
-    fun aggiungiDispositiviAdAntincendio(impianto: RilevazioneAntincendio, dispositivi: List<DispositivoRilevazione>) = impiantoCoordinator.aggiungiDispositiviAdAntincendio(impianto, dispositivi)
+    fun aggiornaImpiantoComponenti(updatedImpianto: Impianto, statusMessage: String = "✓ Componenti di ${updatedImpianto.siglaCartiglio} aggiornati") =
+        impiantoCoordinator.aggiornaImpiantoComponenti(updatedImpianto, statusMessage)
+    fun registraComponenteApprovato(interruttore: InterruttoreBT) =
+        impiantoCoordinator.registraComponenteApprovato(interruttore)
     fun clearPendingAntincendioLoopTrigger() = impiantoCoordinator.clearPendingAntincendioLoopTrigger()
-    fun aggiornaDispositivoInAntincendio(impianto: RilevazioneAntincendio, dispositivoAggiornato: DispositivoRilevazione) = impiantoCoordinator.aggiornaDispositivoInAntincendio(impianto, dispositivoAggiornato)
-    fun eliminaDispositivoDaAntincendio(impianto: RilevazioneAntincendio, dispositivoId: String) = impiantoCoordinator.eliminaDispositivoDaAntincendio(impianto, dispositivoId)
-    fun svuotaDispositiviAntincendio(impianto: RilevazioneAntincendio) = impiantoCoordinator.svuotaDispositiviAntincendio(impianto)
-    fun sostituisciInterruttoriInQuadro(quadro: QuadroBT, interruttori: List<InterruttoreBT>) = impiantoCoordinator.sostituisciInterruttoriInQuadro(quadro, interruttori)
-    fun sostituisciLampadeInEmergenza(impianto: ImpiantoEmergenza, lampade: List<LampadaEmergenza>) = impiantoCoordinator.sostituisciLampadeInEmergenza(impianto, lampade)
-    fun sostituisciDispositiviInAntincendio(impianto: RilevazioneAntincendio, dispositivi: List<DispositivoRilevazione>) = impiantoCoordinator.sostituisciDispositiviInAntincendio(impianto, dispositivi)
 
     // PDF Batch
     fun generatePdf() = pdfBatchCoordinator.generatePdf()

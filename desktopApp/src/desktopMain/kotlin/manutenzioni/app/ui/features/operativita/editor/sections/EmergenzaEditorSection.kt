@@ -24,8 +24,7 @@ fun EmergenzaEditorSection(
     codIntervento: String,
     onOpenGrid: () -> Unit,
     onEditLampada: (LampadaEmergenza) -> Unit,
-    onAggiungiLampadeAEmergenza: ((ImpiantoEmergenza, List<LampadaEmergenza>) -> Unit)?,
-    onAggiungiLampadaAEmergenza: ((ImpiantoEmergenza, LampadaEmergenza) -> Unit)?,
+    onPersistImmediate: ((ImpiantoEmergenza, String) -> Unit)? = null,
     onExportStandalonePdf: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
@@ -91,17 +90,10 @@ fun EmergenzaEditorSection(
             )
             val nuovaLista = lampade + duplicata
             onLampadeChange(nuovaLista)
-            if (onAggiungiLampadeAEmergenza != null) {
-                onAggiungiLampadeAEmergenza.invoke(
-                    currentEmergenza.copy(listaLampade = nuovaLista),
-                    listOf(duplicata)
-                )
-            } else {
-                onAggiungiLampadaAEmergenza?.invoke(
-                    currentEmergenza.copy(listaLampade = nuovaLista),
-                    duplicata
-                )
-            }
+            onPersistImmediate?.invoke(
+                currentEmergenza.copy(listaLampade = nuovaLista),
+                "✓ Lampada '${duplicata.sigla.ifBlank { duplicata.modello }}' aggiunta all'impianto di emergenza"
+            )
         },
         onDeleteItem = { lampada ->
             onLampadeChange(lampade - lampada)

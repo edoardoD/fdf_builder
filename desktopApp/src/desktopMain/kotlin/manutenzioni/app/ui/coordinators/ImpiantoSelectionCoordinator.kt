@@ -13,6 +13,7 @@ import manutenzioni.app.ui.ManutenzioniUiState
 import manutenzioni.domain.ManutenzioneRepository
 import manutenzioni.domain.model.*
 import manutenzioni.domain.service.CrossPlantAttivitaResolver
+import manutenzioni.domain.service.DefaultImpiantoFactory
 import java.time.LocalDate
 import java.util.UUID
 
@@ -332,7 +333,7 @@ class ImpiantoSelectionCoordinator(
     }
 
     fun saveImpianto(impianto: Impianto) {
-        val impiantoNormalizzato = impianto.normalizeType()
+        val impiantoNormalizzato = DefaultImpiantoFactory.shared.normalize(impianto)
         val impiantoToSave = if (impiantoNormalizzato is QuadroMQT && impiantoNormalizzato.tipoInterruttore != null) {
             impiantoNormalizzato.withTipoInterruttore(impiantoNormalizzato.tipoInterruttore)
         } else {
@@ -393,7 +394,10 @@ class ImpiantoSelectionCoordinator(
         scope.launch {
             try {
                 withContext(ioDispatcher) { repository.eliminaImpianto(id) }
-                val impiantiAggiornati = withContext(ioDispatcher) { repository.caricaImpianti() }
+                val impiantiAggiornati = enrichImpiantiZonaIfNeeded(
+                    withContext(ioDispatcher) { repository.caricaImpianti() }
+                )
+                val impiantiGlobaliAggiornati = impiantiAggiornati.filter { it.cantiereId == null }
                 val cantiereId = uiState.value.selectedCantiere?.id
                 val impiantiDelCantiereAggiornati = cantiereId?.let {
                     withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) }
@@ -408,6 +412,7 @@ class ImpiantoSelectionCoordinator(
 
                     state.copy(
                         impianti = impiantiAggiornati,
+                        impiantiGlobali = impiantiGlobaliAggiornati,
                         impiantiDelCantiere = impiantiDelCantiereAggiornati,
                         frequenzeDisponibiliPerImpianto = frequenzeMap,
                         calendarioGlobale = globalCal,
@@ -448,366 +453,38 @@ class ImpiantoSelectionCoordinator(
         }
     }
 
-    fun aggiungiInterruttoreAQuadro(quadro: QuadroBT, interruttore: InterruttoreBT) {
-        scope.launch {
-            try {
-                uiState.update { it.copy(isLoading = true) }
-
-                val nuovoInterruttore = interruttore.copy(
-                    id = if (interruttore.id.isBlank()) UUID.randomUUID().toString() else interruttore.id,
-                    quantita = interruttore.quantita.coerceAtLeast(1)
-                )
-
-                val updatedInterruttori = quadro.listaInterruttori + nuovoInterruttore
-                val updatedQuadro = quadro.copy(listaInterruttori = updatedInterruttori)
-
-                withContext(ioDispatcher) {
-                    repository.salvaImpianto(updatedQuadro)
-
-                    if (!nuovoInterruttore.produttore.isNullOrBlank() && !nuovoInterruttore.codiceArticolo.isNullOrBlank()) {
-                        val nowIso = LocalDate.now().toString()
-                        val variante = VarianteProdotto(
-                            produttore = nuovoInterruttore.produttore,
-                            codice = nuovoInterruttore.codiceArticolo,
-                            serie = nuovoInterruttore.note,
-                            dataApprovazione = nowIso
-                        )
-                        val approvato = ComponenteApprovato(
-                            etimClassId = nuovoInterruttore.etimClassId ?: "MANUALE",
-                            etimClassName = nuovoInterruttore.etimClassName ?: nuovoInterruttore.nome,
-                            descrizioneStandard = nuovoInterruttore.nome,
-                            caratteristicheTecniche = nuovoInterruttore.caratteristicheTecniche,
-                            variantiProduttore = mapOf(variante.produttore to variante),
-                            dataCreazione = nowIso
-                        )
-                        repository.salvaOAggiornaComponenteApprovato(approvato)
-                    }
-                }
-
-                val approvatiAggiornati = withContext(ioDispatcher) { repository.caricaCatalogoApprovato() }
-                val impiantiCantiere = quadro.cantiereId?.let { withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) } } ?: emptyList()
-                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
-
-                val feedback = buildString {
-                    append("✓ Componente '${nuovoInterruttore.nome}'")
-                    if (!nuovoInterruttore.produttore.isNullOrBlank()) {
-                        append(" (${nuovoInterruttore.produttore}")
-                        if (!nuovoInterruttore.codiceArticolo.isNullOrBlank()) append(" ${nuovoInterruttore.codiceArticolo}")
-                        append(")")
-                    }
-                    append(" aggiunto al quadro")
-                }
-
-                uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        selectedImpianto = updatedQuadro,
-                        impiantiDelCantiere = impiantiCantiere,
-                        impianti = tuttiImpianti,
-                        catalogoApprovato = approvatiAggiornati,
-                        statusMessage = feedback
-                    )
-                }
-            } catch (e: Exception) {
-                uiState.update { it.copy(isLoading = false, errorMessage = "Errore aggiunta componente: ${e.message}") }
-            }
-        }
-    }
-
-    fun aggiungiLampadaAEmergenza(impianto: ImpiantoEmergenza, lampada: LampadaEmergenza) {
-        aggiungiLampadeAEmergenza(impianto, listOf(lampada))
-    }
-
-    fun aggiungiLampadeAEmergenza(impianto: ImpiantoEmergenza, lampade: List<LampadaEmergenza>) {
-        if (lampade.isEmpty()) return
-        scope.launch {
-            try {
-                uiState.update { it.copy(isLoading = true) }
-
-                val updatedImpianto = impianto.copy(
-                    listaLampade = impianto.listaLampade + lampade
-                )
-
-                withContext(ioDispatcher) { repository.salvaImpianto(updatedImpianto) }
-
-                val impiantiCantiere = impianto.cantiereId?.let { withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) } } ?: emptyList()
-                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
-
-                val feedback = if (lampade.size == 1) {
-                    val label = lampade.first().sigla.ifBlank { lampade.first().modello }
-                    "✓ Lampada '$label' aggiunta all'impianto di emergenza"
-                } else {
-                    val modelloFirst = lampade.first().modello
-                    val marcaFirst = lampade.first().produttore?.let { " $it" } ?: ""
-                    "✓ Aggiunte ${lampade.size} lampade$marcaFirst '$modelloFirst' all'impianto di emergenza"
-                }
-
-                uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        selectedImpianto = updatedImpianto,
-                        impiantiDelCantiere = impiantiCantiere,
-                        impianti = tuttiImpianti,
-                        statusMessage = feedback
-                    )
-                }
-            } catch (e: Exception) {
-                uiState.update { it.copy(isLoading = false, errorMessage = "Errore aggiunta lampade: ${e.message}") }
-            }
-        }
-    }
-
-    fun aggiornaLampadaInEmergenza(impianto: ImpiantoEmergenza, lampadaAggiornata: LampadaEmergenza) {
-        scope.launch {
-            try {
-                uiState.update { it.copy(isLoading = true) }
-
-                val updatedImpianto = impianto.copy(
-                    listaLampade = impianto.listaLampade.map {
-                        if (it.id == lampadaAggiornata.id) lampadaAggiornata else it
-                    }
-                )
-
-                withContext(ioDispatcher) { repository.salvaImpianto(updatedImpianto) }
-
-                val impiantiCantiere = impianto.cantiereId?.let { withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) } } ?: emptyList()
-                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
-
-                val label = lampadaAggiornata.sigla.ifBlank { lampadaAggiornata.modello }
-                uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        selectedImpianto = updatedImpianto,
-                        impiantiDelCantiere = impiantiCantiere,
-                        impianti = tuttiImpianti,
-                        statusMessage = "✓ Lampada '$label' modificata con successo"
-                    )
-                }
-            } catch (e: Exception) {
-                uiState.update { it.copy(isLoading = false, errorMessage = "Errore modifica lampada: ${e.message}") }
-            }
-        }
-    }
-
-    fun sostituisciProduttoreComponente(quadro: QuadroBT, interruttoreId: String, nuovaVariante: VarianteProdotto) {
-        scope.launch {
-            try {
-                val index = quadro.listaInterruttori.indexOfFirst { it.id == interruttoreId }
-                if (index < 0) return@launch
-
-                val corrente = quadro.listaInterruttori[index]
-                val aggiornato = corrente.copy(
-                    produttore = nuovaVariante.produttore,
-                    codiceArticolo = nuovaVariante.codice,
-                    note = nuovaVariante.serie?.let { "Serie: $it" } ?: corrente.note
-                )
-
-                val newList = quadro.listaInterruttori.toMutableList()
-                newList[index] = aggiornato
-                val updatedQuadro = quadro.copy(listaInterruttori = newList)
-
-                withContext(ioDispatcher) { repository.salvaImpianto(updatedQuadro) }
-                val impiantiCantiere = quadro.cantiereId?.let { withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) } } ?: emptyList()
-
-                uiState.update { state ->
-                    state.copy(
-                        selectedImpianto = updatedQuadro,
-                        impiantiDelCantiere = impiantiCantiere,
-                        statusMessage = "✓ Sostituito con ${nuovaVariante.produttore} ${nuovaVariante.codice}"
-                    )
-                }
-            } catch (e: Exception) {
-                uiState.update { it.copy(errorMessage = "Errore sostituzione: ${e.message}") }
-            }
-        }
-    }
-
-    fun aggiungiDispositivoAdAntincendio(impianto: RilevazioneAntincendio, dispositivo: DispositivoRilevazione) {
-        aggiungiDispositiviAdAntincendio(impianto, listOf(dispositivo))
-    }
-
-    fun aggiungiDispositiviAdAntincendio(impianto: RilevazioneAntincendio, dispositivi: List<DispositivoRilevazione>) {
-        if (dispositivi.isEmpty()) return
-        scope.launch {
-            try {
-                uiState.update { it.copy(isLoading = true) }
-                val updated = impianto.copy(listaDispositivi = impianto.listaDispositivi + dispositivi)
-                withContext(ioDispatcher) { repository.salvaImpianto(updated) }
-                val impiantiCantiere = impianto.cantiereId?.let { withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) } } ?: emptyList()
-                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
-                val msg = if (dispositivi.size == 1) {
-                    "✓ Componente '${dispositivi.first().indirizzo}' aggiunto a Rilevazione Incendi"
-                } else {
-                    "✓ Aggiunti ${dispositivi.size} componenti a Rilevazione Incendi"
-                }
-                uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        selectedImpianto = updated,
-                        impiantiDelCantiere = impiantiCantiere,
-                        impianti = tuttiImpianti,
-                        statusMessage = msg
-                    )
-                }
-            } catch (e: Exception) {
-                uiState.update { it.copy(isLoading = false, errorMessage = "Errore aggiunta componenti: ${e.message}") }
-            }
-        }
-    }
-
-    fun aggiornaDispositivoInAntincendio(impianto: RilevazioneAntincendio, dispositivoAggiornato: DispositivoRilevazione) {
-        scope.launch {
-            try {
-                uiState.update { it.copy(isLoading = true) }
-                val updated = impianto.copy(
-                    listaDispositivi = impianto.listaDispositivi.map {
-                        if (it.id == dispositivoAggiornato.id) dispositivoAggiornato else it
-                    }
-                )
-                withContext(ioDispatcher) { repository.salvaImpianto(updated) }
-                val impiantiCantiere = impianto.cantiereId?.let { withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) } } ?: emptyList()
-                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
-                uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        selectedImpianto = updated,
-                        impiantiDelCantiere = impiantiCantiere,
-                        impianti = tuttiImpianti,
-                        statusMessage = "✓ Dispositivo '${dispositivoAggiornato.indirizzo}' aggiornato"
-                    )
-                }
-            } catch (e: Exception) {
-                uiState.update { it.copy(isLoading = false, errorMessage = "Errore modifica dispositivo: ${e.message}") }
-            }
-        }
-    }
-
-    fun eliminaDispositivoDaAntincendio(impianto: RilevazioneAntincendio, dispositivoId: String) {
-        scope.launch {
-            try {
-                uiState.update { it.copy(isLoading = true) }
-                val updated = impianto.copy(
-                    listaDispositivi = impianto.listaDispositivi.filter { it.id != dispositivoId }
-                )
-                withContext(ioDispatcher) { repository.salvaImpianto(updated) }
-                val impiantiCantiere = impianto.cantiereId?.let { withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) } } ?: emptyList()
-                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
-                uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        selectedImpianto = updated,
-                        impiantiDelCantiere = impiantiCantiere,
-                        impianti = tuttiImpianti,
-                        statusMessage = "✓ Dispositivo rimosso da Rilevazione Incendi"
-                    )
-                }
-            } catch (e: Exception) {
-                uiState.update { it.copy(isLoading = false, errorMessage = "Errore eliminazione dispositivo: ${e.message}") }
-            }
-        }
-    }
-
-    fun svuotaDispositiviAntincendio(impianto: RilevazioneAntincendio) {
-        scope.launch {
-            try {
-                uiState.update { it.copy(isLoading = true) }
-                val updated = impianto.copy(listaDispositivi = emptyList())
-                withContext(ioDispatcher) { repository.salvaImpianto(updated) }
-                val impiantiCantiere = impianto.cantiereId?.let { withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) } } ?: emptyList()
-                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
-                uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        selectedImpianto = updated,
-                        impiantiDelCantiere = impiantiCantiere,
-                        impianti = tuttiImpianti,
-                        statusMessage = "✓ Registro componenti antincendio svuotato"
-                    )
-                }
-            } catch (e: Exception) {
-                uiState.update { it.copy(isLoading = false, errorMessage = "Errore svuotamento registro: ${e.message}") }
-            }
-        }
-    }
-
-    fun clearPendingAntincendioLoopTrigger() {
-        uiState.update { it.copy(pendingAntincendioLoopTrigger = null) }
-    }
-
-    fun sostituisciInterruttoriInQuadro(quadro: QuadroBT, interruttori: List<InterruttoreBT>) {
-        scope.launch {
-            try {
-                uiState.update { it.copy(isLoading = true) }
-                val updatedQuadro = quadro.copy(listaInterruttori = interruttori)
-                withContext(ioDispatcher) { repository.salvaImpianto(updatedQuadro) }
-                val impiantiCantiere = quadro.cantiereId?.let {
-                    withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) }
-                } ?: emptyList()
-                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
-                uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        selectedImpianto = updatedQuadro,
-                        impiantiDelCantiere = impiantiCantiere,
-                        impianti = tuttiImpianti,
-                        statusMessage = "✓ Aggiornati ${interruttori.size} interruttori in ${quadro.siglaCartiglio}"
-                    )
-                }
-            } catch (e: Exception) {
-                uiState.update {
-                    it.copy(isLoading = false, errorMessage = "Errore salvataggio interruttori: ${e.message}")
-                }
-            }
-        }
-    }
-
-    fun sostituisciLampadeInEmergenza(impianto: ImpiantoEmergenza, lampade: List<LampadaEmergenza>) {
-        scope.launch {
-            try {
-                uiState.update { it.copy(isLoading = true) }
-                val updatedImpianto = impianto.copy(listaLampade = lampade)
-                withContext(ioDispatcher) { repository.salvaImpianto(updatedImpianto) }
-                val impiantiCantiere = impianto.cantiereId?.let {
-                    withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) }
-                } ?: emptyList()
-                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
-                uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        selectedImpianto = updatedImpianto,
-                        impiantiDelCantiere = impiantiCantiere,
-                        impianti = tuttiImpianti,
-                        statusMessage = "✓ Aggiornate ${lampade.size} lampade in ${impianto.siglaCartiglio}"
-                    )
-                }
-            } catch (e: Exception) {
-                uiState.update {
-                    it.copy(isLoading = false, errorMessage = "Errore salvataggio lampade: ${e.message}")
-                }
-            }
-        }
-    }
-
-    fun sostituisciDispositiviInAntincendio(
-        impianto: RilevazioneAntincendio,
-        dispositivi: List<DispositivoRilevazione>
+    /**
+     * Aggiorna in modo atomico qualsiasi sottoclasse di [Impianto] (QuadroBT, ImpiantoEmergenza,
+     * RilevazioneAntincendio o futuri impianti registrati), salvandola nel repository e riallineando
+     * `selectedImpianto`, `impiantiDelCantiere`, `impianti` e `calendarioGlobale`.
+     */
+    fun aggiornaImpiantoComponenti(
+        updatedImpianto: Impianto,
+        statusMessage: String = "✓ Componenti di ${updatedImpianto.siglaCartiglio} aggiornati"
     ) {
+        val normalized = DefaultImpiantoFactory.shared.normalize(updatedImpianto)
         scope.launch {
             try {
-                uiState.update { it.copy(isLoading = true) }
-                val updated = impianto.copy(listaDispositivi = dispositivi)
-                withContext(ioDispatcher) { repository.salvaImpianto(updated) }
-                val impiantiCantiere = impianto.cantiereId?.let {
+                uiState.update { it.copy(isLoading = true, errorMessage = null) }
+                withContext(ioDispatcher) { repository.salvaImpianto(normalized) }
+                val cantiereId = normalized.cantiereId ?: uiState.value.selectedCantiere?.id
+                val impiantiCantiere = cantiereId?.let {
                     withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) }
                 } ?: emptyList()
                 val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
+                val frequenzeMap = impiantiCantiere.associate {
+                    it.id to CrossPlantAttivitaResolver.resolveFrequenze(it, impiantiCantiere)
+                }
                 uiState.update { state ->
+                    val globalCal = recomputeGlobalCalendar(state.copy(impianti = tuttiImpianti), null)
                     state.copy(
                         isLoading = false,
-                        selectedImpianto = updated,
+                        selectedImpianto = normalized,
                         impiantiDelCantiere = impiantiCantiere,
                         impianti = tuttiImpianti,
-                        statusMessage = "✓ Aggiornati ${dispositivi.size} componenti in Rilevazione Incendi"
+                        frequenzeDisponibiliPerImpianto = frequenzeMap,
+                        calendarioGlobale = globalCal,
+                        statusMessage = statusMessage
                     )
                 }
             } catch (e: Exception) {
@@ -818,9 +495,50 @@ class ImpiantoSelectionCoordinator(
         }
     }
 
+    /**
+     * Registra o aggiorna nel catalogo ETIM approvato una variante produttore/codice
+     * a partire da un componente [InterruttoreBT].
+     */
+    fun registraComponenteApprovato(interruttore: InterruttoreBT) {
+        val produttore = interruttore.produttore?.takeIf { it.isNotBlank() } ?: return
+        val codiceArticolo = interruttore.codiceArticolo?.takeIf { it.isNotBlank() } ?: return
+        scope.launch {
+            try {
+                val nowIso = LocalDate.now().toString()
+                val variante = VarianteProdotto(
+                    produttore = produttore,
+                    codice = codiceArticolo,
+                    serie = interruttore.note,
+                    dataApprovazione = nowIso
+                )
+                val approvato = ComponenteApprovato(
+                    etimClassId = interruttore.etimClassId ?: "MANUALE",
+                    etimClassName = interruttore.etimClassName ?: interruttore.nome,
+                    descrizioneStandard = interruttore.nome,
+                    caratteristicheTecniche = interruttore.caratteristicheTecniche,
+                    variantiProduttore = mapOf(variante.produttore to variante),
+                    dataCreazione = nowIso
+                )
+                val approvatiAggiornati = withContext(ioDispatcher) {
+                    repository.salvaOAggiornaComponenteApprovato(approvato)
+                    repository.caricaCatalogoApprovato()
+                }
+                uiState.update { state ->
+                    state.copy(catalogoApprovato = approvatiAggiornati)
+                }
+            } catch (_: Exception) {
+                // Sincronizzazione catalogo opzionale: non blocca l'operatività
+            }
+        }
+    }
+
+    fun clearPendingAntincendioLoopTrigger() {
+        uiState.update { it.copy(pendingAntincendioLoopTrigger = null) }
+    }
+
     companion object {
         fun instantiateTemplateForCantiere(template: Impianto, cantiereId: String?): Impianto {
-            return template.normalizeType().instantiateForCantiere(cantiereId)
+            return DefaultImpiantoFactory.shared.instantiateForCantiere(template, cantiereId)
         }
     }
 }

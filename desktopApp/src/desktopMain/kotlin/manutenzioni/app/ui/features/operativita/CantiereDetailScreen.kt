@@ -41,16 +41,8 @@ fun CantiereDetailScreen(
     onOpenPdf: () -> Unit,
     onCreateNewImpianto: (Impianto?) -> Unit,
     onDeleteImpianto: (String) -> Unit,
-    onAggiungiComponenteAQuadro: ((QuadroBT, InterruttoreBT) -> Unit)? = null,
-    onSostituisciInterruttoriInQuadro: ((QuadroBT, List<InterruttoreBT>) -> Unit)? = null,
-    onSostituisciProduttore: ((QuadroBT, String, VarianteProdotto) -> Unit)? = null,
-    onAggiungiLampadaAEmergenza: ((ImpiantoEmergenza, LampadaEmergenza) -> Unit)? = null,
-    onAggiungiLampadeAEmergenza: ((ImpiantoEmergenza, List<LampadaEmergenza>) -> Unit)? = null,
-    onAggiornaLampadaInEmergenza: ((ImpiantoEmergenza, LampadaEmergenza) -> Unit)? = null,
-    onSostituisciLampadeInEmergenza: ((ImpiantoEmergenza, List<LampadaEmergenza>) -> Unit)? = null,
-    onAggiungiDispositiviAdAntincendio: ((RilevazioneAntincendio, List<DispositivoRilevazione>) -> Unit)? = null,
-    onAggiornaDispositivoInAntincendio: ((RilevazioneAntincendio, DispositivoRilevazione) -> Unit)? = null,
-    onSostituisciDispositiviInAntincendio: ((RilevazioneAntincendio, List<DispositivoRilevazione>) -> Unit)? = null,
+    onPersistImpiantoImmediate: ((Impianto, String) -> Unit)? = null,
+    onRegistraComponenteCatalogo: ((InterruttoreBT) -> Unit)? = null,
     onDismissAntincendioLoopTrigger: () -> Unit = {},
     onExportStandaloneTechnicalSheet: ((Impianto) -> Unit)? = null,
     onExportCantiereInterruttoriPdf: () -> Unit = {},
@@ -83,16 +75,8 @@ fun CantiereDetailScreen(
                     componentiStandard = state.componentiStandard,
                     isReadOnlyAdminFields = true,
                     catalogoApprovato = state.catalogoApprovato,
-                    onAggiungiComponenteAQuadro = onAggiungiComponenteAQuadro,
-                    onSostituisciInterruttoriInQuadro = onSostituisciInterruttoriInQuadro,
-                    onSostituisciProduttore = onSostituisciProduttore,
-                    onAggiungiLampadaAEmergenza = onAggiungiLampadaAEmergenza,
-                    onAggiungiLampadeAEmergenza = onAggiungiLampadeAEmergenza,
-                    onAggiornaLampadaInEmergenza = onAggiornaLampadaInEmergenza,
-                    onSostituisciLampadeInEmergenza = onSostituisciLampadeInEmergenza,
-                    onAggiungiDispositiviAdAntincendio = onAggiungiDispositiviAdAntincendio,
-                    onAggiornaDispositivoInAntincendio = onAggiornaDispositivoInAntincendio,
-                    onSostituisciDispositiviInAntincendio = onSostituisciDispositiviInAntincendio,
+                    onPersistImpiantoImmediate = onPersistImpiantoImmediate,
+                    onRegistraComponenteCatalogo = onRegistraComponenteCatalogo,
                     onExportStandaloneTechnicalSheet = onExportStandaloneTechnicalSheet,
                     onSave = { impianto, _ -> 
                         onSaveImpianto(impianto)
@@ -180,10 +164,14 @@ fun CantiereDetailScreen(
             dispositivi = pendingRiTrigger.listaDispositivi,
             cantiereNome = state.selectedCantiere?.nome,
             onConfirm = { listaAggiornata ->
-                if (onSostituisciDispositiviInAntincendio != null) {
-                    onSostituisciDispositiviInAntincendio.invoke(pendingRiTrigger, listaAggiornata)
+                val updated = pendingRiTrigger.copy(listaDispositivi = listaAggiornata)
+                if (onPersistImpiantoImmediate != null) {
+                    onPersistImpiantoImmediate.invoke(
+                        updated,
+                        "✓ Aggiornati ${listaAggiornata.size} componenti in Rilevazione Incendi"
+                    )
                 } else {
-                    onSaveImpianto(pendingRiTrigger.copy(listaDispositivi = listaAggiornata))
+                    onSaveImpianto(updated)
                 }
                 onDismissAntincendioLoopTrigger()
             }

@@ -19,6 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import manutenzioni.app.ui.ImpiantoSelectionList
+import manutenzioni.app.ui.features.operativita.editor.sections.CantiereInlineSectionCallbacks
+import manutenzioni.app.ui.features.operativita.editor.sections.DefaultImpiantoSectionFactory
+import manutenzioni.app.ui.features.operativita.editor.sections.ImpiantoSectionFactory
 import manutenzioni.app.ui.theme.SlateBorder
 import manutenzioni.domain.model.*
 
@@ -40,7 +43,8 @@ fun CantiereImpiantiTab(
     onUpdateMqtSwitchType: ((String, MqtSwitchType) -> Unit)?,
     onUpdateEmergenzaSiglaDocumentale: ((String, EmergenzaSiglaDoc) -> Unit)?,
     actionBarSlot: @Composable () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sectionFactory: ImpiantoSectionFactory = DefaultImpiantoSectionFactory.shared
 ) {
     Row(modifier = modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         // Colonna 1: Impianti del cantiere
@@ -276,7 +280,7 @@ fun CantiereImpiantiTab(
                             val selectedFreqs = frequenzeSelezionatePerImpianto[impianto.id]
                                 ?: frequenzePerImpianto[impianto.id]?.let { setOf(it) }
                                 ?: emptySet()
-                            val displayLabel = if (impianto is QuadroBT && impianto.sigla.isNotBlank()) "${impianto.codIntervento} - ${impianto.sigla}" else impianto.codIntervento
+                            val displayLabel = impianto.siglaCartiglio
                             Text(
                                 text = displayLabel,
                                 fontWeight = FontWeight.Bold,
@@ -284,71 +288,13 @@ fun CantiereImpiantiTab(
                                 modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
                             )
 
-                            if (impianto is QuadroMQT) {
-                                Text(
-                                    text = "Tecnologia Interruttore MT:",
-                                    style = MaterialTheme.typography.caption,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colors.primary,
-                                    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                            sectionFactory.RenderCantiereInlineControls(
+                                impianto = impianto,
+                                callbacks = CantiereInlineSectionCallbacks(
+                                    onUpdateMqtSwitchType = onUpdateMqtSwitchType,
+                                    onUpdateEmergenzaSiglaDocumentale = onUpdateEmergenzaSiglaDocumentale
                                 )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    MqtSwitchType.values().forEach { st ->
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.clickable {
-                                                onUpdateMqtSwitchType?.invoke(impianto.id, st)
-                                            }
-                                        ) {
-                                            RadioButton(
-                                                selected = (impianto.tipoInterruttore ?: MqtSwitchType.SF6) == st,
-                                                onClick = { onUpdateMqtSwitchType?.invoke(impianto.id, st) },
-                                                colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colors.primary),
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                            Spacer(Modifier.width(2.dp))
-                                            Text(st.label, fontSize = 12.sp)
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (impianto is ImpiantoEmergenza) {
-                                Text(
-                                    text = "Sigla Documentale:",
-                                    style = MaterialTheme.typography.caption,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colors.primary,
-                                    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    EmergenzaSiglaDoc.values().forEach { sigla ->
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.clickable {
-                                                onUpdateEmergenzaSiglaDocumentale?.invoke(impianto.id, sigla)
-                                            }
-                                        ) {
-                                            RadioButton(
-                                                selected = impianto.siglaDocumentale == sigla,
-                                                onClick = { onUpdateEmergenzaSiglaDocumentale?.invoke(impianto.id, sigla) },
-                                                colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colors.primary),
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                            Spacer(Modifier.width(2.dp))
-                                            Text(sigla.displayLabel, fontSize = 12.sp)
-                                        }
-                                    }
-                                }
-                            }
+                            )
 
                             if (frequenzeDisp.isEmpty()) {
                                 Text(
