@@ -190,6 +190,9 @@ class ManutenzioniViewModel(
     fun aggiornaDispositivoInAntincendio(impianto: RilevazioneAntincendio, dispositivoAggiornato: DispositivoRilevazione) = impiantoCoordinator.aggiornaDispositivoInAntincendio(impianto, dispositivoAggiornato)
     fun eliminaDispositivoDaAntincendio(impianto: RilevazioneAntincendio, dispositivoId: String) = impiantoCoordinator.eliminaDispositivoDaAntincendio(impianto, dispositivoId)
     fun svuotaDispositiviAntincendio(impianto: RilevazioneAntincendio) = impiantoCoordinator.svuotaDispositiviAntincendio(impianto)
+    fun sostituisciInterruttoriInQuadro(quadro: QuadroBT, interruttori: List<InterruttoreBT>) = impiantoCoordinator.sostituisciInterruttoriInQuadro(quadro, interruttori)
+    fun sostituisciLampadeInEmergenza(impianto: ImpiantoEmergenza, lampade: List<LampadaEmergenza>) = impiantoCoordinator.sostituisciLampadeInEmergenza(impianto, lampade)
+    fun sostituisciDispositiviInAntincendio(impianto: RilevazioneAntincendio, dispositivi: List<DispositivoRilevazione>) = impiantoCoordinator.sostituisciDispositiviInAntincendio(impianto, dispositivi)
 
     // PDF Batch
     fun generatePdf() = pdfBatchCoordinator.generatePdf()

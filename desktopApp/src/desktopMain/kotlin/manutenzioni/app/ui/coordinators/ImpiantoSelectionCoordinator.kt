@@ -734,6 +734,90 @@ class ImpiantoSelectionCoordinator(
         uiState.update { it.copy(pendingAntincendioLoopTrigger = null) }
     }
 
+    fun sostituisciInterruttoriInQuadro(quadro: QuadroBT, interruttori: List<InterruttoreBT>) {
+        scope.launch {
+            try {
+                uiState.update { it.copy(isLoading = true) }
+                val updatedQuadro = quadro.copy(listaInterruttori = interruttori)
+                withContext(ioDispatcher) { repository.salvaImpianto(updatedQuadro) }
+                val impiantiCantiere = quadro.cantiereId?.let {
+                    withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) }
+                } ?: emptyList()
+                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
+                uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        selectedImpianto = updatedQuadro,
+                        impiantiDelCantiere = impiantiCantiere,
+                        impianti = tuttiImpianti,
+                        statusMessage = "✓ Aggiornati ${interruttori.size} interruttori in ${quadro.siglaCartiglio}"
+                    )
+                }
+            } catch (e: Exception) {
+                uiState.update {
+                    it.copy(isLoading = false, errorMessage = "Errore salvataggio interruttori: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun sostituisciLampadeInEmergenza(impianto: ImpiantoEmergenza, lampade: List<LampadaEmergenza>) {
+        scope.launch {
+            try {
+                uiState.update { it.copy(isLoading = true) }
+                val updatedImpianto = impianto.copy(listaLampade = lampade)
+                withContext(ioDispatcher) { repository.salvaImpianto(updatedImpianto) }
+                val impiantiCantiere = impianto.cantiereId?.let {
+                    withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) }
+                } ?: emptyList()
+                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
+                uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        selectedImpianto = updatedImpianto,
+                        impiantiDelCantiere = impiantiCantiere,
+                        impianti = tuttiImpianti,
+                        statusMessage = "✓ Aggiornate ${lampade.size} lampade in ${impianto.siglaCartiglio}"
+                    )
+                }
+            } catch (e: Exception) {
+                uiState.update {
+                    it.copy(isLoading = false, errorMessage = "Errore salvataggio lampade: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun sostituisciDispositiviInAntincendio(
+        impianto: RilevazioneAntincendio,
+        dispositivi: List<DispositivoRilevazione>
+    ) {
+        scope.launch {
+            try {
+                uiState.update { it.copy(isLoading = true) }
+                val updated = impianto.copy(listaDispositivi = dispositivi)
+                withContext(ioDispatcher) { repository.salvaImpianto(updated) }
+                val impiantiCantiere = impianto.cantiereId?.let {
+                    withContext(ioDispatcher) { repository.getImpiantiForCantiere(it) }
+                } ?: emptyList()
+                val tuttiImpianti = withContext(ioDispatcher) { repository.caricaImpianti() }
+                uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        selectedImpianto = updated,
+                        impiantiDelCantiere = impiantiCantiere,
+                        impianti = tuttiImpianti,
+                        statusMessage = "✓ Aggiornati ${dispositivi.size} componenti in Rilevazione Incendi"
+                    )
+                }
+            } catch (e: Exception) {
+                uiState.update {
+                    it.copy(isLoading = false, errorMessage = "Errore salvataggio componenti: ${e.message}")
+                }
+            }
+        }
+    }
+
     companion object {
         fun instantiateTemplateForCantiere(template: Impianto, cantiereId: String?): Impianto {
             return template.normalizeType().instantiateForCantiere(cantiereId)
