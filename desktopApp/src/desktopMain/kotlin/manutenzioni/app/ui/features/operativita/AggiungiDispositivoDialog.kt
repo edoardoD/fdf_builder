@@ -857,17 +857,7 @@ fun MassiveDispositivoAntincendioDialog(
                     }
                     validationError = null
                 },
-                onDuplicateRow = { idx, row ->
-                    val nextAddr = nextFreeIndirizzoFor(sez.numero, famigliaAttiva)
-                    val targetId = activeRows[idx].id
-                    val globalIdx = loopDrafts.indexOfFirst { it.id == targetId }
-                    val insertPos = if (globalIdx >= 0) globalIdx + 1 else loopDrafts.size
-                    loopDrafts.add(
-                        insertPos,
-                        row.copy(id = UUID.randomUUID().toString(), numeroIndirizzo = nextAddr)
-                    )
-                    validationError = null
-                },
+                onDuplicateRow = null,
                 onRemoveRow = { idx ->
                     val targetId = activeRows[idx].id
                     loopDrafts.removeAll { it.id == targetId }

@@ -484,48 +484,20 @@ fun AntincendioEditorSection(
             },
             onOpenGrid = onOpenGrid,
             onEditItem = onEditDispositivo,
+            canCloneItem = { it is DispositivoRilevazione.ComponenteComune },
             onCloneItem = { disp ->
-                val duplicato: DispositivoRilevazione? = when (disp) {
-                    is DispositivoRilevazione.ComponenteComune -> {
-                        val existingInd = dispositivi
-                            .filterIsInstance<DispositivoRilevazione.ComponenteComune>()
-                            .map { it.indirizzo }
-                        val nextInd = SiglaCloneHelper.findNextSiglaForClone(
-                            baseSigla = disp.indirizzo,
-                            existingSigle = existingInd,
-                            defaultPrefix = "COM."
-                        )
-                        disp.copy(id = UUID.randomUUID().toString(), indirizzo = nextInd)
-                    }
-
-                    is DispositivoRilevazione.RivelatoreLoop -> {
-                        val usati = dispositivi
-                            .filterIsInstance<DispositivoRilevazione.RivelatoreLoop>()
-                            .filter { it.loop == disp.loop }
-                            .map { it.numeroIndirizzo }
-                            .toSet()
-                        val nextAddr = ((disp.numeroIndirizzo + 1)..150).firstOrNull { it !in usati }
-                            ?: (1..150).firstOrNull { it !in usati }
-                        nextAddr?.let {
-                            disp.copy(id = UUID.randomUUID().toString(), numeroIndirizzo = it)
-                        }
-                    }
-
-                    is DispositivoRilevazione.ModuloLoop -> {
-                        val usati = dispositivi
-                            .filterIsInstance<DispositivoRilevazione.ModuloLoop>()
-                            .filter { it.loop == disp.loop }
-                            .map { it.numeroIndirizzo }
-                            .toSet()
-                        val nextAddr = ((disp.numeroIndirizzo + 1)..150).firstOrNull { it !in usati }
-                            ?: (1..150).firstOrNull { it !in usati }
-                        nextAddr?.let {
-                            disp.copy(id = UUID.randomUUID().toString(), numeroIndirizzo = it)
-                        }
-                    }
-                }
-                if (duplicato != null) {
-                    onDispositiviChange(dispositivi + duplicato)
+                if (disp is DispositivoRilevazione.ComponenteComune) {
+                    val existingInd = dispositivi
+                        .filterIsInstance<DispositivoRilevazione.ComponenteComune>()
+                        .map { it.indirizzo }
+                    val nextInd = SiglaCloneHelper.findNextSiglaForClone(
+                        baseSigla = disp.indirizzo,
+                        existingSigle = existingInd,
+                        defaultPrefix = "COM."
+                    )
+                    onDispositiviChange(
+                        dispositivi + disp.copy(id = UUID.randomUUID().toString(), indirizzo = nextInd)
+                    )
                 }
             },
             onDeleteItem = { disp ->

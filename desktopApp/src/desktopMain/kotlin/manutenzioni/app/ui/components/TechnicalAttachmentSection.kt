@@ -38,6 +38,7 @@ fun <T> TechnicalAttachmentSection(
     onOpenGrid: () -> Unit,
     onEditItem: (T) -> Unit,
     onCloneItem: ((T) -> Unit)? = null,
+    canCloneItem: (T) -> Boolean = { true },
     onDeleteItem: (T) -> Unit,
     onExportStandalonePdf: (() -> Unit)? = null,
     gridButtonLabel: String = "Gestisci in Tabella",
@@ -238,7 +239,7 @@ fun <T> TechnicalAttachmentSection(
                                 }
 
                                 // Azione: Clona Rapido (Duplica)
-                                if (onCloneItem != null) {
+                                if (onCloneItem != null && canCloneItem(item)) {
                                     Spacer(Modifier.width(2.dp))
                                     IconButton(
                                         onClick = { onCloneItem(item) },
