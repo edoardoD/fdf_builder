@@ -2325,4 +2325,85 @@ class SpreadsheetAdapterTest {
             scene.close()
         }
     }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun loopReaddingRemovedFirstAddressPlacesItInSortedOrder() {
+        val devices = (1..3).map { addr ->
+            DispositivoRilevazione.RivelatoreLoop(
+                id = "r-$addr",
+                loop = 1,
+                numeroIndirizzo = addr,
+                tipo = TipoRivelatore.FUMO,
+                descrizione = "SENSORE $addr"
+            )
+        }
+        var confirmed: List<DispositivoRilevazione>? = null
+
+        val scene = ImageComposeScene(width = 1280, height = 900, density = Density(1f)) {
+            ManutenzioniTheme {
+                MassiveDispositivoAntincendioDialog(
+                    dispositiviEsistenti = devices,
+                    onDismiss = {},
+                    onConfirmBatch = { confirmed = it }
+                )
+            }
+        }
+        try {
+            scene.render(0L)
+            repeat(3) { i -> scene.render((i + 1) * 20_000_000L) }
+
+            // 1. Elimina la riga 0 (indirizzo 1)
+            val deleteButtonsBefore = findSemanticsNodes(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Rimuovi riga") == true
+            }.sortedBy { it.boundsInRoot.top }
+            assertEquals(3, deleteButtonsBefore.size)
+            click(scene, deleteButtonsBefore[0].boundsInRoot.center, timeMs = 100L)
+            repeat(4) { i -> scene.render(160_000_000L + i * 20_000_000L) }
+
+            // Verifica che ora restino 2 righe (a partire da 2) e compaia il chip "+ Ind. 1"
+            val addInd1Chip = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "+ Ind. 1" } == true
+            }
+            assertNotNull(addInd1Chip, "Removing address 1 must show '+ Ind. 1' quick restore chip")
+
+            // 2. Riaggiunge l'indirizzo 1 cliccando "+ Ind. 1" -> deve tornare IN CIMA prima del 2, non in fondo
+            click(scene, addInd1Chip.boundsInRoot.center, timeMs = 300L)
+            repeat(4) { i -> scene.render(360_000_000L + i * 20_000_000L) }
+
+            val descHeader = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Descrizione / Ubicazione *") } == true
+            }
+            assertNotNull(descHeader)
+            val deleteButtonsAfter = findSemanticsNodes(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Rimuovi riga") == true
+            }.sortedBy { it.boundsInRoot.top }
+            assertEquals(3, deleteButtonsAfter.size)
+
+            // La prima riga in alto (index 0) DEVE essere quella appena riaggiunta all'indirizzo 1!
+            click(
+                scene,
+                Offset(descHeader.boundsInRoot.center.x, deleteButtonsAfter[0].boundsInRoot.center.y),
+                timeMs = 500L
+            )
+            scene.render(560_000_000L)
+            val focusedDesc = findFocusedEditableNode(scene)
+            assertNotNull(focusedDesc)
+            focusedDesc.config[SemanticsActions.SetText].action?.invoke(AnnotatedString("REINSERITO 1"))
+            scene.render(600_000_000L)
+
+            val saveBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Salva Modifiche") } == true
+            }
+            assertNotNull(saveBtn)
+            click(scene, saveBtn.boundsInRoot.center, timeMs = 660L)
+            repeat(4) { i -> scene.render(720_000_000L + i * 20_000_000L) }
+
+            val saved = confirmed?.filterIsInstance<DispositivoRilevazione.RivelatoreLoop>().orEmpty()
+            assertEquals(listOf(1, 2, 3), saved.map { it.numeroIndirizzo })
+            assertEquals(listOf("REINSERITO 1", "SENSORE 2", "SENSORE 3"), saved.map { it.descrizione })
+        } finally {
+            scene.close()
+        }
+    }
 }
