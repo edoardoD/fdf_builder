@@ -21,8 +21,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import manutenzioni.app.ui.components.SiglaCloneHelper
+import manutenzioni.app.ui.components.spreadsheet.SpreadsheetColumn
+import manutenzioni.app.ui.components.spreadsheet.SpreadsheetTableSpec
+import manutenzioni.app.ui.components.spreadsheet.StatefulSpreadsheetDialog
 import manutenzioni.domain.model.InterruttoreBT
 import manutenzioni.domain.model.QuadroBT
+import java.util.UUID
 
 private val BRAND_SUGGESTIONS = listOf("BTicino", "ABB", "Schneider", "Siemens", "Gewiss", "Hager", "Finder")
 
@@ -307,5 +312,227 @@ fun AggiungiComponenteDialog(
             }
         },
         modifier = Modifier.fillMaxWidth(0.85f)
+    )
+}
+
+data class InterruttoreDraft(
+    val id: String = UUID.randomUUID().toString(),
+    val siglaCircuito: String = "",
+    val quantita: Int? = 1,
+    val produttore: String = "",
+    val codiceArticolo: String = "",
+    val taratura: String = "",
+    val nome: String = "",
+    val note: String = "",
+    val etimClassId: String? = null,
+    val etimClassName: String? = null,
+    val baseCaratteristiche: Map<String, String> = emptyMap()
+)
+
+fun buildInterruttoreTableSpec(
+    quadroSigla: String = "Q",
+    quadroDescrizione: String = "Quadro Elettrico BT",
+    allowEmptyConfirm: Boolean = true
+): SpreadsheetTableSpec<InterruttoreBT, InterruttoreDraft> {
+    val labelQuadro = listOf(quadroSigla.trim(), quadroDescrizione.trim())
+        .filter { it.isNotBlank() }
+        .joinToString(" — ")
+        .ifBlank { "Quadro Elettrico BT" }
+
+    return SpreadsheetTableSpec(
+        title = "MODIFICA MASSIVA — INTERRUTTORI DIFFERENZIALI ($labelQuadro)",
+        subtitle = "Modifica tabellare rapida con 1 click per circuiti, quantità, marca, codice articolo e taratura IΔn (Foglio 2)",
+        confirmLabel = { count -> "Salva Modifiche ($count)" },
+        allowEmptyConfirm = allowEmptyConfirm,
+        rowKey = { _, row -> row.id },
+        toDraft = { _, interruttore ->
+            val taratura = interruttore.caratteristicheTecniche["taratura"]
+                ?: interruttore.caratteristicheTecniche["Idn"]
+                ?: interruttore.caratteristicheTecniche["IΔn"]
+                ?: interruttore.caratteristicheTecniche["taraturaDiff"]
+                ?: ""
+            InterruttoreDraft(
+                id = interruttore.id.ifBlank { UUID.randomUUID().toString() },
+                siglaCircuito = interruttore.siglaCircuito.orEmpty(),
+                quantita = interruttore.quantita.coerceAtLeast(1),
+                produttore = interruttore.produttore.orEmpty(),
+                codiceArticolo = interruttore.codiceArticolo.orEmpty(),
+                taratura = taratura,
+                nome = interruttore.nome,
+                note = interruttore.note.orEmpty(),
+                etimClassId = interruttore.etimClassId,
+                etimClassName = interruttore.etimClassName,
+                baseCaratteristiche = interruttore.caratteristicheTecniche
+            )
+        },
+        isDraftBlank = { row ->
+            row.produttore.isBlank() &&
+                row.codiceArticolo.isBlank() &&
+                row.taratura.isBlank() &&
+                row.nome.isBlank() &&
+                row.note.isBlank()
+        },
+        fromDraft = { row ->
+            val isBlank = row.produttore.isBlank() &&
+                row.codiceArticolo.isBlank() &&
+                row.taratura.isBlank() &&
+                row.nome.isBlank() &&
+                row.note.isBlank()
+            val qty = row.quantita
+            if (isBlank || qty == null || qty !in 1..99) {
+                null
+            } else {
+                val nomeRisolto = when {
+                    row.nome.isNotBlank() -> row.nome.trim()
+                    row.codiceArticolo.isNotBlank() && row.produttore.isNotBlank() ->
+                        "${row.produttore.trim()} ${row.codiceArticolo.trim()}"
+                    row.codiceArticolo.isNotBlank() -> row.codiceArticolo.trim()
+                    row.siglaCircuito.isNotBlank() -> "Interruttore ${row.siglaCircuito.trim()}"
+                    else -> "Interruttore"
+                }
+                val caratteristicheAggiornate = row.baseCaratteristiche.toMutableMap()
+                if (row.taratura.isNotBlank()) {
+                    caratteristicheAggiornate["taratura"] = row.taratura.trim()
+                } else {
+                    caratteristicheAggiornate.remove("taratura")
+                }
+
+                InterruttoreBT(
+                    id = row.id,
+                    nome = nomeRisolto,
+                    quantita = qty,
+                    siglaCircuito = row.siglaCircuito.trim().ifBlank { null },
+                    produttore = row.produttore.trim().ifBlank { null },
+                    codiceArticolo = row.codiceArticolo.trim().ifBlank { null },
+                    note = row.note.trim().ifBlank { null },
+                    etimClassId = row.etimClassId,
+                    etimClassName = row.etimClassName,
+                    caratteristicheTecniche = caratteristicheAggiornate
+                )
+            }
+        },
+        createEmptyDraft = { currentRows ->
+            val lastSigla = currentRows.lastOrNull { it.siglaCircuito.isNotBlank() }?.siglaCircuito
+            val nextSigla = if (lastSigla != null) {
+                SiglaCloneHelper.findNextSiglaForClone(
+                    baseSigla = lastSigla,
+                    existingSigle = currentRows.map { it.siglaCircuito },
+                    defaultPrefix = "QA"
+                )
+            } else {
+                "QA1"
+            }
+            InterruttoreDraft(
+                siglaCircuito = nextSigla,
+                quantita = 1
+            )
+        },
+        duplicateDraft = { source, currentRows ->
+            val nextSigla = SiglaCloneHelper.findNextSiglaForClone(
+                baseSigla = source.siglaCircuito.ifBlank { "QA1" },
+                existingSigle = currentRows.map { it.siglaCircuito },
+                defaultPrefix = "QA"
+            )
+            source.copy(
+                id = UUID.randomUUID().toString(),
+                siglaCircuito = nextSigla
+            )
+        },
+        columns = { _ ->
+            listOf(
+                SpreadsheetColumn.Text(
+                    header = "Sigla Circuito",
+                    weight = 0.12f,
+                    placeholder = "es. QA1, QF1",
+                    uppercase = true,
+                    getter = { it.siglaCircuito },
+                    setter = { row, v -> row.copy(siglaCircuito = v) }
+                ),
+                SpreadsheetColumn.NumericInt(
+                    header = "Q.tà (1..99) *",
+                    weight = 0.09f,
+                    range = 1..99,
+                    placeholder = "1",
+                    getter = { it.quantita },
+                    setter = { row, num -> row.copy(quantita = num) },
+                    isError = { it.quantita == null || it.quantita !in 1..99 }
+                ),
+                SpreadsheetColumn.Text(
+                    header = "Produttore / Marca",
+                    weight = 0.15f,
+                    placeholder = "es. ABB, BTicino",
+                    getter = { it.produttore },
+                    setter = { row, v -> row.copy(produttore = v) }
+                ),
+                SpreadsheetColumn.Text(
+                    header = "Codice Articolo",
+                    weight = 0.18f,
+                    placeholder = "es. DDA202 AC-63/0.03",
+                    getter = { it.codiceArticolo },
+                    setter = { row, v -> row.copy(codiceArticolo = v) }
+                ),
+                SpreadsheetColumn.Text(
+                    header = "Taratura diff. (IΔn)",
+                    weight = 0.14f,
+                    placeholder = "es. 0,03A-A",
+                    getter = { it.taratura },
+                    setter = { row, v -> row.copy(taratura = v) }
+                ),
+                SpreadsheetColumn.Text(
+                    header = "Descrizione / Tipo",
+                    weight = 0.18f,
+                    placeholder = "es. Diff. Magnetotermico",
+                    getter = { it.nome },
+                    setter = { row, v -> row.copy(nome = v) }
+                ),
+                SpreadsheetColumn.Text(
+                    header = "Note / Serie",
+                    weight = 0.14f,
+                    placeholder = "Opzionale",
+                    getter = { it.note },
+                    setter = { row, v -> row.copy(note = v) }
+                )
+            )
+        },
+        validate = { rows ->
+            var errorMsg: String? = null
+            for ((idx, row) in rows.withIndex()) {
+                val isBlank = row.produttore.isBlank() &&
+                    row.codiceArticolo.isBlank() &&
+                    row.taratura.isBlank() &&
+                    row.nome.isBlank() &&
+                    row.note.isBlank()
+                if (isBlank) continue
+                val q = row.quantita
+                if (q == null || q !in 1..99) {
+                    errorMsg = "Riga ${idx + 1}: la quantità deve essere un numero compreso tra 1 e 99."
+                    break
+                }
+            }
+            errorMsg
+        }
+    )
+}
+
+@Composable
+fun MassiveInterruttoreSpreadsheetDialog(
+    quadro: QuadroBT,
+    interruttoriEsistenti: List<InterruttoreBT> = quadro.listaInterruttori,
+    onDismiss: () -> Unit,
+    onConfirm: (List<InterruttoreBT>) -> Unit
+) {
+    val spec = remember(quadro.sigla, quadro.descrizioneQuadro, quadro.codIntervento, quadro.nomeCompleto) {
+        buildInterruttoreTableSpec(
+            quadroSigla = quadro.sigla.ifBlank { quadro.codIntervento },
+            quadroDescrizione = quadro.descrizioneQuadro.ifBlank { quadro.nomeCompleto },
+            allowEmptyConfirm = true
+        )
+    }
+
+    StatefulSpreadsheetDialog(
+        initialItems = interruttoriEsistenti,
+        spec = spec,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm
     )
 }

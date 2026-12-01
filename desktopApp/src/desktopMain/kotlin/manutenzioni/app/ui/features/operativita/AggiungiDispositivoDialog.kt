@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import manutenzioni.app.ui.components.ItalianDateInputField
+import manutenzioni.app.ui.components.SiglaCloneHelper
 import manutenzioni.app.ui.components.spreadsheet.SpreadsheetColumn
 import manutenzioni.app.ui.components.spreadsheet.SpreadsheetCreationDialog
 import manutenzioni.domain.model.DispositivoRilevazione
@@ -70,56 +71,218 @@ private val INSTALLAZIONI_SUGGERITE = listOf(
     "A VISTA", "CONTROSOFFITTO", "PAVIMENTO", "CANALE"
 )
 
+fun DispositivoRilevazione.ComponenteComune.toComuneDraft(): DispositivoComuneDraft =
+    DispositivoComuneDraft(
+        id = id,
+        tipo = tipo,
+        indirizzo = indirizzo,
+        descrizione = descrizione,
+        installazione = installazione.orEmpty(),
+        zona = zona.orEmpty(),
+        dataInstallazione = dataInstallazione.orEmpty(),
+        note = note.orEmpty()
+    )
+
+fun DispositivoRilevazione.toLoopDraftOrNull(): DispositivoLoopDraft? = when (this) {
+    is DispositivoRilevazione.RivelatoreLoop -> DispositivoLoopDraft(
+        id = id,
+        loop = loop,
+        famiglia = FamigliaDispositivoLoop.RIVELATORE,
+        numeroIndirizzo = numeroIndirizzo,
+        tipoRivelatore = tipo,
+        descrizione = descrizione,
+        installazione = installazione.orEmpty(),
+        zona = zona.orEmpty(),
+        dataInstallazione = dataInstallazione.orEmpty(),
+        note = note.orEmpty()
+    )
+    is DispositivoRilevazione.ModuloLoop -> DispositivoLoopDraft(
+        id = id,
+        loop = loop,
+        famiglia = FamigliaDispositivoLoop.MODULO,
+        numeroIndirizzo = numeroIndirizzo,
+        tipoModulo = tipo,
+        tipoCustom = tipoCustom.orEmpty(),
+        descrizione = descrizione,
+        installazione = installazione.orEmpty(),
+        zona = zona.orEmpty(),
+        dataInstallazione = dataInstallazione.orEmpty(),
+        note = note.orEmpty()
+    )
+    is DispositivoRilevazione.ComponenteComune -> null
+}
+
 /**
- * Dialog di inserimento multi-riga stile foglio di calcolo per l'impianto Rilevazione Incendi (RI).
- * Consente di censire in sequenza:
- * - Componenti Comuni (centrale, alimentatori, sirene, ecc.) con indirizzo specifico
- * - Loop 1..8, ciascuno suddiviso in Rivelatori (1..150) e Moduli (1..150)
- * salvando tutte le bozze in un'unica operazione.
+ * Calcola il prossimo indirizzo progressivo da proporre quando si aggiunge una nuova riga al Loop.
+ *
+ * A differenza della ricerca del primo "buco" libero da 1, propone sempre `maxIndirizzoUsato + 1`
+ * (es. se sono presenti 1..4 e 7..30, propone 31 anziché riproporre forzosamente i buchi 5 e 6).
+ * Solo se è già stato raggiunto l'indirizzo 150 ripiega sul primo indirizzo libero disponibile in 1..150.
+ */
+fun computeNextSequentialLoopAddress(usati: Set<Int>): Int {
+    val validi = usati.filter { it in 1..150 }.toSet()
+    val maxUsato = validi.maxOrNull() ?: 0
+    return if (maxUsato < 150) {
+        maxUsato + 1
+    } else {
+        (1..150).firstOrNull { it !in validi } ?: 150
+    }
+}
+
+/**
+ * Restituisce gli indirizzi lasciati vuoti ("buchi") compresi tra 1 e l'indirizzo massimo utilizzato
+ * nel Loop (es. se sono presenti 1..4 e 7..30, restituisce `[5, 6]`).
+ */
+fun computeMissingLoopAddresses(usati: Set<Int>): List<Int> {
+    val validi = usati.filter { it in 1..150 }.toSet()
+    val maxUsato = validi.maxOrNull() ?: return emptyList()
+    return (1..maxUsato).filter { it !in validi }
+}
+
+/**
+ * Costruisce la lista ordinata di [DispositivoLoopDraft] per l'editor a griglia (`editExistingMode = true`),
+ * includendo sia i dispositivi esistenti sia righe vuote pre-indirizzate per eventuali indirizzi
+ * lasciati vuoti tra `1` e `maxIndirizzo` (es. 5 e 6 mancanti tra 1..4 e 7..30).
+ *
+ * In questo modo l'utente vede nella griglia l'intera sequenza 1..maxIndirizzo:
+ * - può compilare con 1 click gli indirizzi lasciati vuoti (es. 5 o 6)
+ * - può lasciare in bianco gli indirizzi non installati (che vengono ignorati al salvataggio)
+ * - può cliccare '+ Aggiungi Riga' / '+5 Righe' per aggiungere nuovi indirizzi in coda (`max + 1`, es. 31, 32...).
+ */
+fun buildLoopDraftsWithEmptyGaps(
+    dispositiviEsistenti: List<DispositivoRilevazione>
+): List<DispositivoLoopDraft> {
+    val rawDrafts = dispositiviEsistenti.mapNotNull { it.toLoopDraftOrNull() }
+    if (rawDrafts.isEmpty()) return emptyList()
+
+    val result = mutableListOf<DispositivoLoopDraft>()
+    for (loopNum in 1..8) {
+        for (famiglia in FamigliaDispositivoLoop.values()) {
+            val group = rawDrafts.filter { it.loop == loopNum && it.famiglia == famiglia }
+            if (group.isEmpty()) continue
+            val byAddress = group.groupBy { it.numeroIndirizzo }
+            val maxAddr = group.mapNotNull { it.numeroIndirizzo }.filter { it in 1..150 }.maxOrNull() ?: 0
+            for (addr in 1..maxAddr) {
+                val matches = byAddress[addr]
+                if (!matches.isNullOrEmpty()) {
+                    result.addAll(matches)
+                } else {
+                    result.add(
+                        DispositivoLoopDraft(
+                            loop = loopNum,
+                            famiglia = famiglia,
+                            numeroIndirizzo = addr,
+                            descrizione = ""
+                        )
+                    )
+                }
+            }
+            // Aggiungi eventuali righe con indirizzo fuori range o null in coda
+            group.filter { it.numeroIndirizzo == null || it.numeroIndirizzo !in 1..maxAddr }
+                .forEach { result.add(it) }
+        }
+    }
+    return result
+}
+
+/**
+ * Dialog unificato di inserimento e modifica multi-riga stile foglio di calcolo per l'impianto Rilevazione Incendi (RI).
+ * Carica sempre tutti i [dispositiviEsistenti] pre-generando righe vuote in posizione per eventuali indirizzi
+ * fisici non installati sul cantiere (es. 5 e 6 mancanti tra 1..4 e 7..30), così da renderli visibili
+ * a colpo d'occhio.
+ *
+ * Consente di aggiungere nuove righe in coda (`max + 1`), duplicare, modificare o pulire righe
+ * senza mai rinumerare gli indirizzi degli altri dispositivi in caso di rimozione di una riga.
  */
 @Composable
 fun MassiveDispositivoAntincendioDialog(
     dispositiviEsistenti: List<DispositivoRilevazione>,
     cantiereNome: String? = null,
+    @Suppress("UNUSED_PARAMETER") editExistingMode: Boolean = true,
     onDismiss: () -> Unit,
     onConfirmBatch: (List<DispositivoRilevazione>) -> Unit
 ) {
-    var sezioneAttiva by remember { mutableStateOf<SezioneInserimentoAntincendio>(SezioneInserimentoAntincendio.Loop(1)) }
-    var famigliaAttiva by remember { mutableStateOf(FamigliaDispositivoLoop.RIVELATORE) }
+    val initialContext = remember(dispositiviEsistenti) {
+        if (dispositiviEsistenti.isNotEmpty()) {
+            val firstLoopDisp = dispositiviEsistenti
+                .filter { it is DispositivoRilevazione.RivelatoreLoop || it is DispositivoRilevazione.ModuloLoop }
+                .minByOrNull {
+                    when (it) {
+                        is DispositivoRilevazione.RivelatoreLoop -> it.loop * 10 + 1
+                        is DispositivoRilevazione.ModuloLoop -> it.loop * 10 + 2
+                        is DispositivoRilevazione.ComponenteComune -> 999
+                    }
+                }
+            when (firstLoopDisp) {
+                is DispositivoRilevazione.RivelatoreLoop ->
+                    SezioneInserimentoAntincendio.Loop(firstLoopDisp.loop) to FamigliaDispositivoLoop.RIVELATORE
+                is DispositivoRilevazione.ModuloLoop ->
+                    SezioneInserimentoAntincendio.Loop(firstLoopDisp.loop) to FamigliaDispositivoLoop.MODULO
+                else ->
+                    SezioneInserimentoAntincendio.Comuni to FamigliaDispositivoLoop.RIVELATORE
+            }
+        } else {
+            SezioneInserimentoAntincendio.Loop(1) to FamigliaDispositivoLoop.RIVELATORE
+        }
+    }
 
-    val comuniDrafts = remember { mutableStateListOf<DispositivoComuneDraft>() }
-    val loopDrafts = remember { mutableStateListOf<DispositivoLoopDraft>() }
+    var sezioneAttiva by remember(initialContext) { mutableStateOf(initialContext.first) }
+    var famigliaAttiva by remember(initialContext) { mutableStateOf(initialContext.second) }
+
+    val initialComuniSnapshot = remember(dispositiviEsistenti) {
+        dispositiviEsistenti
+            .filterIsInstance<DispositivoRilevazione.ComponenteComune>()
+            .map { it.toComuneDraft() }
+    }
+    val initialLoopSnapshot = remember(dispositiviEsistenti, initialContext) {
+        val preloaded = buildLoopDraftsWithEmptyGaps(dispositiviEsistenti)
+        if (preloaded.isNotEmpty() || initialComuniSnapshot.isNotEmpty()) {
+            preloaded
+        } else {
+            val initLoop = (initialContext.first as? SezioneInserimentoAntincendio.Loop)?.numero ?: 1
+            listOf(
+                DispositivoLoopDraft(
+                    loop = initLoop,
+                    famiglia = initialContext.second,
+                    numeroIndirizzo = 1
+                )
+            )
+        }
+    }
+
+    val comuniDrafts = remember(dispositiviEsistenti) {
+        mutableStateListOf<DispositivoComuneDraft>().apply {
+            addAll(initialComuniSnapshot)
+        }
+    }
+    val loopDrafts = remember(dispositiviEsistenti) {
+        mutableStateListOf<DispositivoLoopDraft>().apply {
+            addAll(initialLoopSnapshot)
+        }
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    fun nextFreeIndirizzoFor(loopNum: Int, famiglia: FamigliaDispositivoLoop): Int {
-        val usatiEsistenti = when (famiglia) {
-            FamigliaDispositivoLoop.RIVELATORE -> dispositiviEsistenti
-                .filterIsInstance<DispositivoRilevazione.RivelatoreLoop>()
-                .filter { it.loop == loopNum }
-                .map { it.numeroIndirizzo }
-            FamigliaDispositivoLoop.MODULO -> dispositiviEsistenti
-                .filterIsInstance<DispositivoRilevazione.ModuloLoop>()
-                .filter { it.loop == loopNum }
-                .map { it.numeroIndirizzo }
-        }.toSet()
+    val hasUnsavedChanges = comuniDrafts.toList() != initialComuniSnapshot ||
+        loopDrafts.toList() != initialLoopSnapshot
 
+    fun nextFreeIndirizzoFor(loopNum: Int, famiglia: FamigliaDispositivoLoop): Int {
         val usatiDraft = loopDrafts
             .filter { it.loop == loopNum && it.famiglia == famiglia }
             .mapNotNull { it.numeroIndirizzo }
             .toSet()
-
-        val usati = usatiEsistenti + usatiDraft
-        return (1..150).firstOrNull { it !in usati } ?: 150
+        return computeNextSequentialLoopAddress(usatiDraft)
     }
 
-    LaunchedEffect(Unit) {
-        if (loopDrafts.isEmpty()) {
-            loopDrafts.add(
-                DispositivoLoopDraft(
-                    loop = 1,
-                    famiglia = FamigliaDispositivoLoop.RIVELATORE,
-                    numeroIndirizzo = nextFreeIndirizzoFor(1, FamigliaDispositivoLoop.RIVELATORE)
-                )
+    fun nextComuneIndirizzo(): String {
+        val existing = comuniDrafts.map { it.indirizzo }
+        return if (existing.none { it.isNotBlank() }) {
+            "CENTR.1"
+        } else {
+            val base = existing.lastOrNull { it.isNotBlank() } ?: "COM.0"
+            SiglaCloneHelper.findNextSiglaForClone(
+                baseSigla = base,
+                existingSigle = existing,
+                defaultPrefix = "COM."
             )
         }
     }
@@ -128,7 +291,7 @@ fun MassiveDispositivoAntincendioDialog(
         when (val sez = sezioneAttiva) {
             SezioneInserimentoAntincendio.Comuni -> {
                 if (comuniDrafts.isEmpty()) {
-                    comuniDrafts.add(DispositivoComuneDraft(indirizzo = "CENTR.1"))
+                    comuniDrafts.add(DispositivoComuneDraft(indirizzo = nextComuneIndirizzo()))
                 }
             }
             is SezioneInserimentoAntincendio.Loop -> {
@@ -209,17 +372,6 @@ fun MassiveDispositivoAntincendioDialog(
     }
 
     fun buildLoopColumns(loopNum: Int, famiglia: FamigliaDispositivoLoop): List<SpreadsheetColumn<DispositivoLoopDraft>> {
-        val usatiEsistenti = when (famiglia) {
-            FamigliaDispositivoLoop.RIVELATORE -> dispositiviEsistenti
-                .filterIsInstance<DispositivoRilevazione.RivelatoreLoop>()
-                .filter { it.loop == loopNum }
-                .map { it.numeroIndirizzo }
-            FamigliaDispositivoLoop.MODULO -> dispositiviEsistenti
-                .filterIsInstance<DispositivoRilevazione.ModuloLoop>()
-                .filter { it.loop == loopNum }
-                .map { it.numeroIndirizzo }
-        }.toSet()
-
         val tipoColumn: SpreadsheetColumn<DispositivoLoopDraft> = when (famiglia) {
             FamigliaDispositivoLoop.RIVELATORE -> SpreadsheetColumn.Dropdown(
                 header = "Tipo Rivelatore",
@@ -250,7 +402,7 @@ fun MassiveDispositivoAntincendioDialog(
                 isError = { row ->
                     val n = row.numeroIndirizzo
                     if (n == null) row.descrizione.isNotBlank()
-                    else n !in 1..150 || n in usatiEsistenti ||
+                    else n !in 1..150 ||
                         loopDrafts.count { it.loop == loopNum && it.famiglia == famiglia && it.numeroIndirizzo == n } > 1
                 }
             ),
@@ -258,11 +410,14 @@ fun MassiveDispositivoAntincendioDialog(
             SpreadsheetColumn.Text(
                 header = "Descrizione / Ubicazione *",
                 weight = 0.27f,
-                placeholder = "es. CORRIDOIO UFFICI P1",
+                placeholder = "NON INSTALLATO (vuoto — clicca per compilare)",
                 uppercase = true,
                 getter = { it.descrizione },
                 setter = { row, v -> row.copy(descrizione = v) },
-                isError = { it.descrizione.isBlank() && it.numeroIndirizzo != null }
+                isError = {
+                    it.descrizione.isBlank() &&
+                        (it.installazione.isNotBlank() || it.zona.isNotBlank() || it.dataInstallazione.isNotBlank() || it.note.isNotBlank())
+                }
             ),
             SpreadsheetColumn.Text(
                 header = "Installazione",
@@ -311,8 +466,7 @@ fun MassiveDispositivoAntincendioDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val isComuni = sezioneAttiva is SezioneInserimentoAntincendio.Comuni
-                val comuniCount = dispositiviEsistenti.count { it is DispositivoRilevazione.ComponenteComune } +
-                    comuniDrafts.count { it.descrizione.isNotBlank() }
+                val comuniCount = comuniDrafts.count { it.descrizione.isNotBlank() }
 
                 SectionSelectorChip(
                     label = if (comuniCount > 0) "Comuni ($comuniCount)" else "Componenti Comuni",
@@ -326,10 +480,7 @@ fun MassiveDispositivoAntincendioDialog(
 
                 (1..4).forEach { loopNum ->
                     val isSelected = (sezioneAttiva as? SezioneInserimentoAntincendio.Loop)?.numero == loopNum
-                    val count = dispositiviEsistenti.count {
-                        (it is DispositivoRilevazione.RivelatoreLoop && it.loop == loopNum) ||
-                            (it is DispositivoRilevazione.ModuloLoop && it.loop == loopNum)
-                    } + loopDrafts.count { it.loop == loopNum && it.descrizione.isNotBlank() }
+                    val count = loopDrafts.count { it.loop == loopNum && it.descrizione.isNotBlank() }
 
                     SectionSelectorChip(
                         label = if (count > 0) "Loop $loopNum ($count)" else "Loop $loopNum",
@@ -350,10 +501,7 @@ fun MassiveDispositivoAntincendioDialog(
             ) {
                 (5..8).forEach { loopNum ->
                     val isSelected = (sezioneAttiva as? SezioneInserimentoAntincendio.Loop)?.numero == loopNum
-                    val count = dispositiviEsistenti.count {
-                        (it is DispositivoRilevazione.RivelatoreLoop && it.loop == loopNum) ||
-                            (it is DispositivoRilevazione.ModuloLoop && it.loop == loopNum)
-                    } + loopDrafts.count { it.loop == loopNum && it.descrizione.isNotBlank() }
+                    val count = loopDrafts.count { it.loop == loopNum && it.descrizione.isNotBlank() }
 
                     SectionSelectorChip(
                         label = if (count > 0) "Loop $loopNum ($count)" else "Loop $loopNum",
@@ -390,6 +538,121 @@ fun MassiveDispositivoAntincendioDialog(
                     }
                 }
             }
+
+            val currentLoopNum = (sezioneAttiva as? SezioneInserimentoAntincendio.Loop)?.numero
+            if (currentLoopNum != null) {
+                val draftsInCurrentLoop = loopDrafts.filter {
+                    it.loop == currentLoopNum && it.famiglia == famigliaAttiva
+                }
+                val usatiInGrid = draftsInCurrentLoop.mapNotNull { it.numeroIndirizzo }.toSet()
+                val missingNotInGrid = computeMissingLoopAddresses(usatiInGrid)
+                val emptySlotsInGrid = draftsInCurrentLoop
+                    .filter {
+                        it.descrizione.isBlank() &&
+                            it.installazione.isBlank() &&
+                            it.zona.isBlank() &&
+                            it.dataInstallazione.isBlank() &&
+                            it.note.isBlank() &&
+                            it.numeroIndirizzo != null
+                    }
+                    .mapNotNull { it.numeroIndirizzo }
+                    .sorted()
+
+                if (missingNotInGrid.isNotEmpty() || emptySlotsInGrid.isNotEmpty()) {
+                    Surface(
+                        color = Color(0xFFF0F9FF),
+                        border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val summaryText = buildString {
+                                if (emptySlotsInGrid.isNotEmpty()) {
+                                    val preview = emptySlotsInGrid.take(10).joinToString(", ")
+                                    val extra = if (emptySlotsInGrid.size > 10) " (+${emptySlotsInGrid.size - 10})" else ""
+                                    append("Indirizzi non installati (righe vuote in griglia): $preview$extra")
+                                }
+                                if (missingNotInGrid.isNotEmpty()) {
+                                    if (isNotEmpty()) append(" • ")
+                                    val preview = missingNotInGrid.take(10).joinToString(", ")
+                                    val extra = if (missingNotInGrid.size > 10) " (+${missingNotInGrid.size - 10})" else ""
+                                    append("Indirizzi rimossi dalla vista: $preview$extra")
+                                }
+                            }
+                            Text(
+                                text = summaryText,
+                                fontSize = 11.sp,
+                                color = Color(0xFF0369A1),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            if (missingNotInGrid.isNotEmpty()) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    missingNotInGrid.take(4).forEach { gapAddr ->
+                                        Surface(
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = Color.White,
+                                            border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                                            modifier = Modifier.clickable {
+                                                loopDrafts.add(
+                                                    DispositivoLoopDraft(
+                                                        loop = currentLoopNum,
+                                                        famiglia = famigliaAttiva,
+                                                        numeroIndirizzo = gapAddr
+                                                    )
+                                                )
+                                            }
+                                        ) {
+                                            Text(
+                                                text = "+ Ind. $gapAddr",
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0284C7),
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                    if (missingNotInGrid.size > 1) {
+                                        Surface(
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = Color(0xFF0284C7),
+                                            modifier = Modifier.clickable {
+                                                missingNotInGrid.forEach { gapAddr ->
+                                                    loopDrafts.add(
+                                                        DispositivoLoopDraft(
+                                                            loop = currentLoopNum,
+                                                            famiglia = famigliaAttiva,
+                                                            numeroIndirizzo = gapAddr
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        ) {
+                                            Text(
+                                                text = "+ Ripristina vuoti (${missingNotInGrid.size})",
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -413,6 +676,7 @@ fun MassiveDispositivoAntincendioDialog(
             }
             result.add(
                 DispositivoRilevazione.ComponenteComune(
+                    id = d.id,
                     tipo = d.tipo,
                     indirizzo = d.indirizzo.trim().uppercase(),
                     descrizione = d.descrizione.trim().uppercase(),
@@ -425,15 +689,6 @@ fun MassiveDispositivoAntincendioDialog(
         }
 
         val seenByFamily = mutableSetOf<Triple<Int, FamigliaDispositivoLoop, Int>>()
-        val existingSet = buildSet {
-            dispositiviEsistenti.forEach { d ->
-                when (d) {
-                    is DispositivoRilevazione.RivelatoreLoop -> add(Triple(d.loop, FamigliaDispositivoLoop.RIVELATORE, d.numeroIndirizzo))
-                    is DispositivoRilevazione.ModuloLoop -> add(Triple(d.loop, FamigliaDispositivoLoop.MODULO, d.numeroIndirizzo))
-                    is DispositivoRilevazione.ComponenteComune -> Unit
-                }
-            }
-        }
 
         for (d in loopDrafts) {
             val isTouched = d.descrizione.isNotBlank() || d.installazione.isNotBlank() ||
@@ -460,7 +715,7 @@ fun MassiveDispositivoAntincendioDialog(
                 return
             }
             val key = Triple(d.loop, d.famiglia, addr)
-            if (key in existingSet || !seenByFamily.add(key)) {
+            if (!seenByFamily.add(key)) {
                 validationError = "Loop ${d.loop} (${d.famiglia.label}): indirizzo $addr duplicato."
                 sezioneAttiva = SezioneInserimentoAntincendio.Loop(d.loop)
                 famigliaAttiva = d.famiglia
@@ -470,6 +725,7 @@ fun MassiveDispositivoAntincendioDialog(
             result.add(
                 when (d.famiglia) {
                     FamigliaDispositivoLoop.RIVELATORE -> DispositivoRilevazione.RivelatoreLoop(
+                        id = d.id,
                         loop = d.loop,
                         numeroIndirizzo = addr,
                         tipo = d.tipoRivelatore,
@@ -480,6 +736,7 @@ fun MassiveDispositivoAntincendioDialog(
                         note = d.note.trim().ifBlank { null }
                     )
                     FamigliaDispositivoLoop.MODULO -> DispositivoRilevazione.ModuloLoop(
+                        id = d.id,
                         loop = d.loop,
                         numeroIndirizzo = addr,
                         tipo = d.tipoModulo,
@@ -494,7 +751,8 @@ fun MassiveDispositivoAntincendioDialog(
             )
         }
 
-        if (result.isEmpty()) {
+        val hasExistingData = dispositiviEsistenti.isNotEmpty()
+        if (result.isEmpty() && !hasExistingData) {
             validationError = "Compila almeno un componente con Descrizione prima di salvare."
             return
         }
@@ -502,12 +760,15 @@ fun MassiveDispositivoAntincendioDialog(
     }
 
     val subtitlePrefix = cantiereNome?.takeIf { it.isNotBlank() }?.let { "Cantiere: $it — " }.orEmpty()
+    val hasExistingData = dispositiviEsistenti.isNotEmpty()
+    val dialogConfirmLabel = if (hasExistingData) "Salva Modifiche ($totalReady)" else "Salva Componenti ($totalReady)"
+    val dialogConfirmEnabled = hasExistingData || totalReady > 0
 
     when (val sez = sezioneAttiva) {
         SezioneInserimentoAntincendio.Comuni -> {
             SpreadsheetCreationDialog(
-                title = "ELENCO COMPONENTI IMPIANTO RILEVAZIONE INCENDI",
-                subtitle = "${subtitlePrefix}Inserimento rapido Componenti Comuni e Loop 1..8 (Rivelatori e Moduli, ind. 1..150)",
+                title = "GESTIONE TABELLARE COMPONENTI RILEVAZIONE INCENDI",
+                subtitle = "${subtitlePrefix}Componenti Comuni e Loop 1..8 (Rivelatori e Moduli, ind. 1..150)",
                 rows = comuniDrafts,
                 rowKey = { _, r -> r.id },
                 columns = comuniColumns,
@@ -516,28 +777,41 @@ fun MassiveDispositivoAntincendioDialog(
                     validationError = null
                 },
                 onAddRow = {
-                    comuniDrafts.add(DispositivoComuneDraft(indirizzo = "COM.${comuniDrafts.size + 1}"))
+                    comuniDrafts.add(DispositivoComuneDraft(indirizzo = nextComuneIndirizzo()))
+                    validationError = null
                 },
                 onAddMultipleRows = { count ->
                     repeat(count) {
-                        comuniDrafts.add(DispositivoComuneDraft(indirizzo = "COM.${comuniDrafts.size + 1}"))
+                        comuniDrafts.add(DispositivoComuneDraft(indirizzo = nextComuneIndirizzo()))
                     }
+                    validationError = null
                 },
                 onDuplicateRow = { idx, row ->
                     comuniDrafts.add(
                         idx + 1,
-                        row.copy(id = UUID.randomUUID().toString(), indirizzo = "COM.${comuniDrafts.size + 1}")
+                        row.copy(id = UUID.randomUUID().toString(), indirizzo = nextComuneIndirizzo())
                     )
+                    validationError = null
                 },
                 onRemoveRow = { idx ->
-                    if (comuniDrafts.size > 1) comuniDrafts.removeAt(idx)
-                    else comuniDrafts[0] = DispositivoComuneDraft()
+                    if (idx in comuniDrafts.indices) {
+                        comuniDrafts.removeAt(idx)
+                        validationError = null
+                    }
                 },
+                onClearAllRows = {
+                    comuniDrafts.clear()
+                    validationError = null
+                },
+                clearAllLabel = "Svuota Comuni",
+                showRowIndex = false,
+                hasUnsavedChanges = hasUnsavedChanges,
+                emptyMessage = "Nessun componente comune presente. Clicca '+ Aggiungi Riga' per inserire.",
                 headerControls = { sectionHeaderControls() },
                 footerSummary = "Pronti al salvataggio: $totalReady componenti (Comuni: $totalComuniReady • Loop: $totalLoopReady)",
                 validationError = validationError,
-                confirmLabel = "Salva Componenti ($totalReady)",
-                isConfirmEnabled = totalReady > 0,
+                confirmLabel = dialogConfirmLabel,
+                isConfirmEnabled = dialogConfirmEnabled,
                 onDismiss = onDismiss,
                 onConfirm = ::confirmAll
             )
@@ -545,12 +819,12 @@ fun MassiveDispositivoAntincendioDialog(
 
         is SezioneInserimentoAntincendio.Loop -> {
             val activeRows = loopDrafts.filter { it.loop == sez.numero && it.famiglia == famigliaAttiva }
-            val columns = remember(sez.numero, famigliaAttiva, dispositiviEsistenti, loopDrafts.size) {
+            val columns = remember(sez.numero, famigliaAttiva, loopDrafts.size) {
                 buildLoopColumns(sez.numero, famigliaAttiva)
             }
 
             SpreadsheetCreationDialog(
-                title = "ELENCO COMPONENTI IMPIANTO RILEVAZIONE INCENDI",
+                title = "GESTIONE TABELLARE COMPONENTI RILEVAZIONE INCENDI",
                 subtitle = "${subtitlePrefix}Sezione attiva: Loop ${sez.numero} — ${famigliaAttiva.label} (indirizzi 1..150)",
                 rows = activeRows,
                 rowKey = { _, r -> r.id },
@@ -569,6 +843,7 @@ fun MassiveDispositivoAntincendioDialog(
                             numeroIndirizzo = nextFreeIndirizzoFor(sez.numero, famigliaAttiva)
                         )
                     )
+                    validationError = null
                 },
                 onAddMultipleRows = { count ->
                     repeat(count) {
@@ -580,6 +855,7 @@ fun MassiveDispositivoAntincendioDialog(
                             )
                         )
                     }
+                    validationError = null
                 },
                 onDuplicateRow = { idx, row ->
                     val nextAddr = nextFreeIndirizzoFor(sez.numero, famigliaAttiva)
@@ -590,17 +866,26 @@ fun MassiveDispositivoAntincendioDialog(
                         insertPos,
                         row.copy(id = UUID.randomUUID().toString(), numeroIndirizzo = nextAddr)
                     )
+                    validationError = null
                 },
                 onRemoveRow = { idx ->
                     val targetId = activeRows[idx].id
                     loopDrafts.removeAll { it.id == targetId }
-                    ensureRowForActiveContext()
+                    validationError = null
                 },
+                onClearAllRows = {
+                    loopDrafts.removeAll { it.loop == sez.numero && it.famiglia == famigliaAttiva }
+                    validationError = null
+                },
+                clearAllLabel = "Svuota Loop ${sez.numero}",
+                showRowIndex = false,
+                hasUnsavedChanges = hasUnsavedChanges,
+                emptyMessage = "Nessuna riga in Loop ${sez.numero} (${famigliaAttiva.label}). Clicca '+ Aggiungi Riga' per inserire.",
                 headerControls = { sectionHeaderControls() },
                 footerSummary = "Pronti al salvataggio: $totalReady componenti (Comuni: $totalComuniReady • Loop: $totalLoopReady)",
                 validationError = validationError,
-                confirmLabel = "Salva Componenti ($totalReady)",
-                isConfirmEnabled = totalReady > 0,
+                confirmLabel = dialogConfirmLabel,
+                isConfirmEnabled = dialogConfirmEnabled,
                 onDismiss = onDismiss,
                 onConfirm = ::confirmAll
             )

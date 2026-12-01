@@ -35,13 +35,12 @@ fun <T> TechnicalAttachmentSection(
     modifier: Modifier = Modifier,
     extraBadges: @Composable RowScope.(T) -> Unit = {},
     customActions: @Composable RowScope.(T) -> Unit = {},
-    onAddItem: () -> Unit,
+    onOpenGrid: () -> Unit,
     onEditItem: (T) -> Unit,
     onCloneItem: ((T) -> Unit)? = null,
     onDeleteItem: (T) -> Unit,
-    onClearAll: (() -> Unit)? = null,
     onExportStandalonePdf: (() -> Unit)? = null,
-    addButtonLabel: String = "Aggiungi",
+    gridButtonLabel: String = "Gestisci in Tabella",
     emptyMessage: String = "Nessun elemento registrato."
 ) {
     Card(
@@ -115,23 +114,9 @@ fun <T> TechnicalAttachmentSection(
                         }
                     }
 
-                    // Pulsante Svuota Lista
-                    if (onClearAll != null && items.isNotEmpty()) {
-                        TextButton(
-                            onClick = onClearAll,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "Svuota (${items.size})",
-                                color = Color(0xFFDC2626),
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-
-                    // Pulsante Aggiungi
+                    // Unico pulsante header: apre la tabella pre-caricata per gestione massiva (aggiunta, modifica, pulizia)
                     Button(
-                        onClick = onAddItem,
+                        onClick = onOpenGrid,
                         colors = ButtonDefaults.buttonColors(
                             backgroundColor = MaterialTheme.colors.primary,
                             contentColor = Color.White
@@ -140,13 +125,13 @@ fun <T> TechnicalAttachmentSection(
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Add,
+                            imageVector = Icons.Default.Edit,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = addButtonLabel,
+                            text = gridButtonLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
