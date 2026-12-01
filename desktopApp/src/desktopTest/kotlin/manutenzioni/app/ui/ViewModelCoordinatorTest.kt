@@ -509,7 +509,10 @@ class ViewModelCoordinatorTest {
             InterruttoreBT(id = "i-1", nome = "ABB DDA202", siglaCircuito = "QF1", quantita = 1),
             InterruttoreBT(id = "i-2", nome = "ABB DDA204", siglaCircuito = "QF2", quantita = 2)
         )
-        viewModel.sostituisciInterruttoriInQuadro(quadro, nuoviInterruttori)
+        viewModel.aggiornaImpiantoComponenti(
+            quadro.copy(listaInterruttori = nuoviInterruttori),
+            "Interruttori aggiornati"
+        )
         advanceUntilIdle()
         val savedQuadro = repo.impianti.first { it.id == "q-1" } as QuadroBT
         assertEquals(2, savedQuadro.listaInterruttori.size)
@@ -519,7 +522,10 @@ class ViewModelCoordinatorTest {
             LampadaEmergenza(id = "l-1", sigla = "EM-01", modello = "Formula 65", autonomia = "1h"),
             LampadaEmergenza(id = "l-2", sigla = "EM-02", modello = "Ecoled 3h", autonomia = "3h")
         )
-        viewModel.sostituisciLampadeInEmergenza(emergenza, nuoveLampade)
+        viewModel.aggiornaImpiantoComponenti(
+            emergenza.copy(listaLampade = nuoveLampade),
+            "Lampade aggiornate"
+        )
         advanceUntilIdle()
         val savedEmergenza = repo.impianti.first { it.id == "em-1" } as ImpiantoEmergenza
         assertEquals(2, savedEmergenza.listaLampade.size)
@@ -534,10 +540,46 @@ class ViewModelCoordinatorTest {
                 descrizione = "CORRIDOIO"
             )
         )
-        viewModel.sostituisciDispositiviInAntincendio(antincendio, nuoviDispositivi)
+        viewModel.aggiornaImpiantoComponenti(
+            antincendio.copy(listaDispositivi = nuoviDispositivi),
+            "Dispositivi aggiornati"
+        )
         advanceUntilIdle()
         val savedRi = repo.impianti.first { it.id == "ri-1" } as RilevazioneAntincendio
         assertEquals(1, savedRi.listaDispositivi.size)
         assertEquals("CORRIDOIO", savedRi.listaDispositivi[0].descrizione)
+    }
+
+    @Test
+    fun `deleteImpianto removes global template from impiantiGlobali state`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val repo = InMemoryManutenzioneRepository()
+        val globalAmb = ImpiantoStandard(
+            id = "glob-amb",
+            codIntervento = "AMB",
+            nomeCompleto = "Ambulatori",
+            cantiereId = null
+        )
+        val cantiereAmb = ImpiantoStandard(
+            id = "cant-amb",
+            codIntervento = "AMB",
+            nomeCompleto = "Ambulatori",
+            cantiereId = "cant-1"
+        )
+        repo.impianti.addAll(listOf(globalAmb, cantiereAmb))
+
+        val viewModel = ManutenzioniViewModel(
+            repository = repo,
+            ioDispatcher = testDispatcher,
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+        assertEquals(listOf("glob-amb"), viewModel.uiState.value.impiantiGlobali.map { it.id })
+
+        viewModel.deleteImpianto("glob-amb")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.impiantiGlobali.isEmpty())
+        assertEquals(listOf("cant-amb"), repo.impianti.map { it.id })
     }
 }

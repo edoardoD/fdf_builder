@@ -390,13 +390,14 @@ class ChallengerDomainStressTest {
         val standardQmt = ImpiantoStandard(codIntervento = "QMT", nomeCompleto = "Quadro MT")
         val standardCab = ImpiantoStandard(codIntervento = "CAB", nomeCompleto = "Cabina MT/BT")
 
-        assertTrue(standardQuadro.normalizeType() is QuadroBT)
-        assertTrue(standardEmergenza.normalizeType() is ImpiantoEmergenza)
-        assertTrue(standardSicurezza.normalizeType() is ImpiantoEmergenza)
-        assertTrue(standardRi.normalizeType() is RilevazioneAntincendio)
-        assertTrue(standardRig.normalizeType() is RilevazioneGas)
-        assertTrue(standardQmt.normalizeType() is QuadroMQT)
-        assertTrue(standardCab.normalizeType() is ImpiantoStandard)
+        val factory = manutenzioni.domain.service.DefaultImpiantoFactory.shared
+        assertTrue(factory.normalize(standardQuadro) is QuadroBT)
+        assertTrue(factory.normalize(standardEmergenza) is ImpiantoEmergenza)
+        assertTrue(factory.normalize(standardSicurezza) is ImpiantoEmergenza)
+        assertTrue(factory.normalize(standardRi) is RilevazioneAntincendio)
+        assertTrue(factory.normalize(standardRig) is RilevazioneGas)
+        assertTrue(factory.normalize(standardQmt) is QuadroMQT)
+        assertTrue(factory.normalize(standardCab) is ImpiantoStandard)
     }
 
     // =========================================================================

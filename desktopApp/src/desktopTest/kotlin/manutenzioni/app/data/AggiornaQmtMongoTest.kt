@@ -12,7 +12,7 @@ import manutenzioni.domain.model.Normativa
 import manutenzioni.domain.model.Periodo
 import manutenzioni.domain.model.QuadroMQT
 import manutenzioni.domain.model.TipoPeriodo
-import manutenzioni.domain.model.normalizeType
+import manutenzioni.domain.service.DefaultImpiantoFactory
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,7 +56,7 @@ class AggiornaQmtMongoTest {
 
         val dbWrapper = json.decodeFromString<ManutenzioniDatabase>(jsonText)
         val qmtTemplate = dbWrapper.impianti
-            .map { it.normalizeType() }
+            .map { DefaultImpiantoFactory.shared.normalize(it) }
             .filterIsInstance<QuadroMQT>()
             .firstOrNull { it.codIntervento.equals("QMT", ignoreCase = true) }
 

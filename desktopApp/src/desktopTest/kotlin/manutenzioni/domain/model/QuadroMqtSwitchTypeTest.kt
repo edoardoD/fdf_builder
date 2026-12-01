@@ -143,7 +143,7 @@ class QuadroMqtSwitchTypeTest {
             listaAttivita = attivitaQmt21
         )
 
-        val normalized = standard.normalizeType()
+        val normalized = manutenzioni.domain.service.DefaultImpiantoFactory.shared.normalize(standard)
         assertTrue(normalized is QuadroMQT)
         assertEquals("test-qmt-id", normalized.id)
         assertEquals("QMT", normalized.codIntervento)

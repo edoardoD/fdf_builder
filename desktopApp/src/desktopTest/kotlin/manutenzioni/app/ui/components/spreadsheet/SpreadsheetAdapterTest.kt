@@ -34,11 +34,14 @@ import manutenzioni.app.ui.features.operativita.toLoopDraftOrNull
 import manutenzioni.app.ui.theme.ManutenzioniTheme
 import manutenzioni.domain.model.Attivita
 import manutenzioni.domain.model.DispositivoRilevazione
+import manutenzioni.domain.model.Impianto
 import manutenzioni.domain.model.ImpiantoEmergenza
+import manutenzioni.domain.model.ImpiantoStandard
 import manutenzioni.domain.model.InterruttoreBT
 import manutenzioni.domain.model.LampadaEmergenza
 import manutenzioni.domain.model.Periodo
 import manutenzioni.domain.model.QuadroBT
+import manutenzioni.domain.model.RilevazioneAntincendio
 import manutenzioni.domain.model.TipoComponenteComuneAntincendio
 import manutenzioni.domain.model.TipoModuloAntincendio
 import manutenzioni.domain.model.TipoPeriodo
@@ -1047,7 +1050,7 @@ class SpreadsheetAdapterTest {
 
     @OptIn(InternalComposeUiApi::class)
     @Test
-    fun loopModeEditThenDuplicateWithoutBlurPreservesEditedRow() {
+    fun loopModeEditThenAddRowWithoutBlurPreservesEditedRow() {
         var savedBatch: List<DispositivoRilevazione>? = null
         val scene = ImageComposeScene(
             width = 1280,
@@ -1114,24 +1117,24 @@ class SpreadsheetAdapterTest {
             editableLoop1.config[SemanticsActions.SetText].action?.invoke(AnnotatedString("RIV-INFLIGHT"))
             scene.render(700_000_000L)
 
-            // Clicca direttamente "Duplica riga" sulla riga 0 mentre la cella è ancora focused
-            val dupButtons = findSemanticsNodes(scene) { node ->
-                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Duplica riga") == true
-            }.sortedBy { it.boundsInRoot.top }
-            assertEquals(1, dupButtons.size)
-            click(scene, dupButtons[0].boundsInRoot.center, timeMs = 750L)
+            // Loop non espone "Duplica riga": aggiungendo una riga in coda mentre la cella è focused, la riga modificata resta preservata
+            val addRowBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Aggiungi Riga" } == true
+            }
+            assertNotNull(addRowBtn)
+            click(scene, addRowBtn.boundsInRoot.center, timeMs = 750L)
 
             repeat(5) { i -> scene.render(820_000_000L + i * 20_000_000L) }
 
             val badge2 = findSemanticsNode(scene) { node ->
                 node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "2 righe" } == true
             }
-            assertNotNull(badge2, "Duplicating row 0 in Loop 1 must produce 2 righe")
+            assertNotNull(badge2, "Adding a row in Loop 1 must produce 2 righe")
 
             val saveBtn = findSemanticsNode(scene) { node ->
-                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Salva Componenti (3)" } == true
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Salva Componenti (2)" } == true
             }
-            assertNotNull(saveBtn, "Expected both Loop 1 duplicates and Loop 2 row ready to save (3)")
+            assertNotNull(saveBtn, "Expected edited Loop 1 row and Loop 2 row ready to save (2)")
             click(scene, saveBtn.boundsInRoot.center, timeMs = 950L)
             repeat(4) { i -> scene.render(1_020_000_000L + i * 20_000_000L) }
 
@@ -1139,11 +1142,8 @@ class SpreadsheetAdapterTest {
             assertNotNull(result, "onConfirmBatch must be invoked")
             val loop1Saved = result.filterIsInstance<DispositivoRilevazione.RivelatoreLoop>()
                 .filter { it.loop == 1 }
-            assertEquals(2, loop1Saved.size, "Both duplicated Loop 1 rows must be saved without blank descrizione loss")
-            assertTrue(
-                loop1Saved.all { it.descrizione == "RIV-INFLIGHT" },
-                "Both Loop 1 rows must retain 'RIV-INFLIGHT', got: ${loop1Saved.map { it.descrizione }}"
-            )
+            assertEquals(1, loop1Saved.size, "Edited Loop 1 row must be saved without blank descrizione loss")
+            assertEquals("RIV-INFLIGHT", loop1Saved.single().descrizione)
         } finally {
             scene.close()
         }
@@ -2077,6 +2077,250 @@ class SpreadsheetAdapterTest {
 
             assertEquals(1, dismissCount)
             assertNull(savedList)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun antincendioSectionOnConfirmClosesMassiveGridWithoutDiscardAlert() {
+        val initialDevice = DispositivoRilevazione.RivelatoreLoop(
+            id = "d-1",
+            loop = 1,
+            numeroIndirizzo = 1,
+            tipo = TipoRivelatore.FUMO,
+            descrizione = "ATRIO"
+        )
+        val initialRi = RilevazioneAntincendio(
+            id = "ri-1",
+            codIntervento = "RI",
+            nomeCompleto = "Rilevazione Incendi",
+            listaDispositivi = listOf(initialDevice)
+        )
+        val editingState = mutableStateOf<Impianto>(initialRi)
+        val activeGrid = mutableStateOf<MassiveGridTarget?>(null)
+        val persistedState = mutableStateOf<Impianto?>(null)
+        val sectionFactory = manutenzioni.app.ui.features.operativita.editor.sections.DefaultImpiantoSectionFactory()
+        val gridFactory = DefaultMassiveGridDialogFactory()
+
+        val scene = ImageComposeScene(width = 1280, height = 900, density = Density(1f)) {
+            ManutenzioniTheme {
+                val state = manutenzioni.app.ui.features.operativita.editor.sections.ImpiantoSectionRenderState(
+                    impianto = editingState.value,
+                    catalogoApprovato = emptyList(),
+                    onUpdateImpianto = { editingState.value = it },
+                    onOpenGrid = { activeGrid.value = it },
+                    onCloseGrid = { activeGrid.value = null },
+                    onEditSingleComponent = {},
+                    onPersistImmediate = { imp, _ -> persistedState.value = imp }
+                )
+                gridFactory.Show(
+                    target = activeGrid.value,
+                    onDismiss = { activeGrid.value = null }
+                )
+                sectionFactory.providersForEditor(editingState.value).forEach {
+                    it.RenderEditorSection(state)
+                }
+            }
+        }
+        try {
+            scene.render(0L)
+            repeat(3) { i -> scene.render((i + 1) * 20_000_000L) }
+
+            val openGridBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Gestisci Loop & Comuni" } == true
+            }
+            assertNotNull(openGridBtn)
+            click(scene, openGridBtn.boundsInRoot.center, timeMs = 100L)
+            repeat(4) { i -> scene.render(160_000_000L + i * 20_000_000L) }
+            assertNotNull(activeGrid.value, "Clicking Gestisci Loop & Comuni must open grid target")
+
+            val descHeader = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Descrizione / Ubicazione *") } == true
+            }
+            assertNotNull(descHeader)
+            val rowDelete = findSemanticsNodes(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Rimuovi riga") == true
+            }.firstOrNull()
+            assertNotNull(rowDelete)
+            click(
+                scene,
+                Offset(descHeader.boundsInRoot.center.x, rowDelete.boundsInRoot.center.y),
+                timeMs = 300L
+            )
+            scene.render(340_000_000L)
+            val focusedDesc = findFocusedEditableNode(scene)
+            assertNotNull(focusedDesc)
+            focusedDesc.config[SemanticsActions.SetText].action?.invoke(AnnotatedString("RECEPTION"))
+            scene.render(380_000_000L)
+
+            val saveBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Salva Modifiche") } == true
+            }
+            assertNotNull(saveBtn)
+            click(scene, saveBtn.boundsInRoot.center, timeMs = 440L)
+            repeat(4) { i -> scene.render(500_000_000L + i * 20_000_000L) }
+
+            val savedRi = persistedState.value as? RilevazioneAntincendio
+            assertNotNull(savedRi, "Clicking Salva Modifiche must persist updated RilevazioneAntincendio")
+            assertEquals("RECEPTION", (savedRi.listaDispositivi.single() as DispositivoRilevazione.RivelatoreLoop).descrizione)
+            assertNull(activeGrid.value, "Grid dialog must close immediately on Salva Modifiche without staying open with gray Save")
+
+            val discardAlert = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Modifiche non salvate" } == true
+            }
+            assertNull(discardAlert, "No unsaved-changes AlertDialog must appear after saving")
+        } finally {
+            scene.close()
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun loopSectionDisablesRowAndCardCloningWhileKeepingComuniCloning() {
+        val devices = listOf(
+            DispositivoRilevazione.RivelatoreLoop(
+                id = "r-1",
+                loop = 1,
+                numeroIndirizzo = 1,
+                tipo = TipoRivelatore.FUMO,
+                descrizione = "UFFICIO"
+            ),
+            DispositivoRilevazione.ComponenteComune(
+                id = "c-1",
+                indirizzo = "CENTR.1",
+                tipo = TipoComponenteComuneAntincendio.CENTRALE_INCENDIO,
+                descrizione = "CENTRALE"
+            )
+        )
+        val ri = RilevazioneAntincendio(
+            id = "ri-clone-test",
+            codIntervento = "RI",
+            nomeCompleto = "Rilevazione Incendi",
+            listaDispositivi = devices
+        )
+
+        // 1. In MassiveDispositivoAntincendioDialog: Loop rows must NOT expose "Duplica riga", Comuni rows DO
+        val gridScene = ImageComposeScene(width = 1280, height = 800, density = Density(1f)) {
+            ManutenzioniTheme {
+                MassiveDispositivoAntincendioDialog(
+                    dispositiviEsistenti = devices,
+                    onDismiss = {},
+                    onConfirmBatch = {}
+                )
+            }
+        }
+        try {
+            gridScene.render(0L)
+            repeat(3) { i -> gridScene.render((i + 1) * 20_000_000L) }
+
+            val loopBtn = findSemanticsNode(gridScene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("Loop 1") } == true
+            }
+            assertNotNull(loopBtn)
+            click(gridScene, loopBtn.boundsInRoot.center, timeMs = 100L)
+            repeat(3) { i -> gridScene.render(160_000_000L + i * 20_000_000L) }
+
+            val duplicateOnLoop = findSemanticsNode(gridScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Duplica riga") == true
+            }
+            assertNull(duplicateOnLoop, "Loop spreadsheet rows must not display clone/duplicate action")
+
+            val comuniBtn = findSemanticsNode(gridScene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("Comuni") } == true
+            }
+            assertNotNull(comuniBtn)
+            click(gridScene, comuniBtn.boundsInRoot.center, timeMs = 300L)
+            repeat(3) { i -> gridScene.render(360_000_000L + i * 20_000_000L) }
+
+            val duplicateOnComuni = findSemanticsNode(gridScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Duplica riga") == true
+            }
+            assertNotNull(duplicateOnComuni, "Comuni spreadsheet rows must retain clone/duplicate action")
+        } finally {
+            gridScene.close()
+        }
+
+        // 2. In AntincendioEditorSection card list: only 1 clone icon (for ComponenteComune), none for RivelatoreLoop
+        val editorScene = ImageComposeScene(width = 1280, height = 900, density = Density(1f)) {
+            ManutenzioniTheme {
+                manutenzioni.app.ui.features.operativita.editor.sections.AntincendioEditorSection(
+                    impianto = ri,
+                    onImpiantoConfigChange = {},
+                    dispositivi = devices,
+                    onDispositiviChange = {},
+                    onOpenGrid = {},
+                    onEditDispositivo = {}
+                )
+            }
+        }
+        try {
+            editorScene.render(0L)
+            repeat(3) { i -> editorScene.render((i + 1) * 20_000_000L) }
+            val cloneButtons = findSemanticsNodes(editorScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Clona con sigla successiva") == true
+            }
+            assertEquals(1, cloneButtons.size, "Only ComponenteComune card should have clone button, not Loop cards")
+        } finally {
+            editorScene.close()
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun adminImpiantiGlobaliTabRemovesGridShortcutAndSupportsDelete() {
+        val globalTemplate = ImpiantoStandard(
+            id = "glob-1",
+            codIntervento = "AMB",
+            nomeCompleto = "Ambulatori",
+            cantiereId = null
+        )
+        var deletedId: String? = null
+        val scene = ImageComposeScene(width = 1280, height = 800, density = Density(1f)) {
+            ManutenzioniTheme {
+                manutenzioni.app.ui.features.amministrazione.AdminImpiantiGlobaliTab(
+                    impiantiGlobali = listOf(globalTemplate),
+                    componentiStandard = emptyList(),
+                    onUpdateGlobale = {},
+                    onDeleteGlobale = { deletedId = it }
+                )
+            }
+        }
+        try {
+            scene.render(0L)
+            repeat(3) { i -> scene.render((i + 1) * 20_000_000L) }
+
+            val gridShortcut = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Griglia Attività") } == true
+            }
+            assertNull(gridShortcut, "Griglia Attività shortcut must be removed from AdminImpiantiGlobaliTab")
+
+            val editBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Modifica") == true
+            }
+            assertNotNull(editBtn, "Pencil Modifica button must still be present")
+
+            val deleteBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Elimina") == true
+            }
+            assertNotNull(deleteBtn, "Trash Elimina button must be present on global models")
+            click(scene, deleteBtn.boundsInRoot.center, timeMs = 100L)
+            repeat(3) { i -> scene.render(160_000_000L + i * 20_000_000L) }
+
+            val confirmTitle = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Elimina Modello Impianto" } == true
+            }
+            assertNotNull(confirmTitle, "Clicking trash must open confirmation AlertDialog")
+
+            val confirmBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Elimina" } == true
+            }
+            assertNotNull(confirmBtn)
+            click(scene, confirmBtn.boundsInRoot.center, timeMs = 300L)
+            repeat(3) { i -> scene.render(360_000_000L + i * 20_000_000L) }
+
+            assertEquals("glob-1", deletedId)
         } finally {
             scene.close()
         }

@@ -107,8 +107,11 @@ class LampadaGeneratorTest {
             )
         }
 
-        // 3. Invoca la nuova aggiunta massiva
-        viewModel.aggiungiLampadeAEmergenza(impianto, dieciLampade)
+        // 3. Invoca il salvataggio polimorfico con le dieci lampade
+        viewModel.aggiornaImpiantoComponenti(
+            impianto.copy(listaLampade = impianto.listaLampade + dieciLampade),
+            "Aggiunte ${dieciLampade.size} lampade"
+        )
 
         // Attendi completamento coroutine nel ViewModel
         var attempts = 0
@@ -150,7 +153,14 @@ class LampadaGeneratorTest {
             autonomia = "3h",
             note = "Sostituita batteria"
         )
-        viewModel.aggiornaLampadaInEmergenza(impianto, lampadaModificata)
+        viewModel.aggiornaImpiantoComponenti(
+            impianto.copy(
+                listaLampade = impianto.listaLampade.map {
+                    if (it.id == lampadaModificata.id) lampadaModificata else it
+                }
+            ),
+            "Lampada aggiornata"
+        )
 
         // Attendi coroutine nel ViewModel
         var attempts = 0

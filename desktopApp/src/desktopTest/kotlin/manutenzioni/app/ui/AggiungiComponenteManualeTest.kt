@@ -58,7 +58,11 @@ class AggiungiComponenteManualeTest {
             note = "Btdin45"
         )
 
-        viewModel.aggiungiInterruttoreAQuadro(quadro, interruttore)
+        viewModel.aggiornaImpiantoComponenti(
+            quadro.copy(listaInterruttori = quadro.listaInterruttori + interruttore),
+            "Interruttore aggiunto"
+        )
+        viewModel.registraComponenteApprovato(interruttore)
 
         // Attendi che la coroutine asincrona nel ViewModel completi
         var attempts = 0
