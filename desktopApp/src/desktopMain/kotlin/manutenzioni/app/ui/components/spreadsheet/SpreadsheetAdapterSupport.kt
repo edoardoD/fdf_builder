@@ -26,12 +26,14 @@ internal data class ColumnSchemaKey(
 
 internal data class TableSchemaKey(
     val columns: List<ColumnSchemaKey>,
-    val hasDuplicateAction: Boolean
+    val hasDuplicateAction: Boolean,
+    val showRowIndex: Boolean = true
 )
 
 internal fun <Row> computeColumnSchemaKey(
     columns: List<SpreadsheetColumn<Row>>,
-    hasDuplicateAction: Boolean
+    hasDuplicateAction: Boolean,
+    showRowIndex: Boolean = true
 ): TableSchemaKey = TableSchemaKey(
     columns = columns.map { col ->
         ColumnSchemaKey(
@@ -43,7 +45,8 @@ internal fun <Row> computeColumnSchemaKey(
             range = (col as? SpreadsheetColumn.NumericInt<*>)?.range
         )
     },
-    hasDuplicateAction = hasDuplicateAction
+    hasDuplicateAction = hasDuplicateAction,
+    showRowIndex = showRowIndex
 )
 
 /**

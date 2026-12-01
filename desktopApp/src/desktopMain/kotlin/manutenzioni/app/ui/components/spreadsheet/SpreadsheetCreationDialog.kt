@@ -131,6 +131,10 @@ fun <Row> SpreadsheetCreationDialog(
     onAddMultipleRows: ((count: Int) -> Unit)? = null,
     onDuplicateRow: ((index: Int, Row) -> Unit)? = null,
     onRemoveRow: (index: Int) -> Unit,
+    onClearAllRows: (() -> Unit)? = null,
+    clearAllLabel: String = "Svuota Righe",
+    showRowIndex: Boolean = true,
+    hasUnsavedChanges: Boolean = false,
     headerControls: @Composable ColumnScope.() -> Unit = {},
     footerSummary: String? = null,
     validationError: String? = null,
@@ -149,7 +153,7 @@ fun <Row> SpreadsheetCreationDialog(
     // Snapshot strutturale per catturare mutazioni su SnapshotStateList (add/remove/set)
     val rowsSnapshot = rows.toList()
     val hasDuplicateAction = onDuplicateRow != null
-    val schemaKey = computeColumnSchemaKey(columns, hasDuplicateAction)
+    val schemaKey = computeColumnSchemaKey(columns, hasDuplicateAction, showRowIndex)
 
     val latestRows = rememberUpdatedState(rowsSnapshot)
     val latestLiveRows = rememberUpdatedState(rows)
@@ -174,6 +178,17 @@ fun <Row> SpreadsheetCreationDialog(
     var pendingRowAction by remember { mutableStateOf<PendingRowAction?>(null) }
     var pendingRemovedKeys by remember { mutableStateOf<Set<Any>>(emptySet()) }
     var pendingDuplicatedKeys by remember { mutableStateOf<Set<Any>>(emptySet()) }
+    var showClearConfirmAlert by remember { mutableStateOf(false) }
+    var showDiscardChangesAlert by remember { mutableStateOf(false) }
+
+    fun attemptDismiss() {
+        activeEditController.commitActiveEdit()
+        if (hasUnsavedChanges) {
+            showDiscardChangesAlert = true
+        } else {
+            onDismiss()
+        }
+    }
 
     LaunchedEffect(schemaKey) {
         isTableFocused = false
@@ -250,7 +265,7 @@ fun <Row> SpreadsheetCreationDialog(
             verticalSpacing = 0,
             horizontalSpacing = 0,
             isScrollable = true,
-            isIndexed = true,
+            isIndexed = showRowIndex,
             isHeadered = true,
             isHeaderSticky = true,
             column = { colCfg ->
@@ -773,8 +788,73 @@ fun <Row> SpreadsheetCreationDialog(
         }
     }
 
+    if (showClearConfirmAlert && onClearAllRows != null) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmAlert = false },
+            title = { Text("Conferma svuotamento", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Vuoi davvero svuotare tutte le ${rowsSnapshot.size} righe attualmente presenti in tabella? Potrai comunque annullare uscendo senza salvare."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearConfirmAlert = false
+                        coroutineScope.launch {
+                            activeEditController.commitActiveEdit()
+                            focusManagerRef.value.clearFocus(force = true)
+                            yield()
+                            onClearAllRows()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        backgroundColor = ErrorRed,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Svuota tutto", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirmAlert = false }) {
+                    Text("Annulla")
+                }
+            }
+        )
+    }
+
+    if (showDiscardChangesAlert) {
+        AlertDialog(
+            onDismissRequest = { showDiscardChangesAlert = false },
+            title = { Text("Modifiche non salvate", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("Hai apportato modifiche alla tabella che non sono ancora state salvate. Vuoi uscire scartando le modifiche?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDiscardChangesAlert = false
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        backgroundColor = ErrorRed,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Esci senza salvare", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardChangesAlert = false }) {
+                    Text("Continua modifica")
+                }
+            }
+        )
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { attemptDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         val dialogFocusManager = LocalFocusManager.current
@@ -829,7 +909,7 @@ fun <Row> SpreadsheetCreationDialog(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = { attemptDismiss() }, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Default.Close, contentDescription = "Chiudi", tint = TextSecondary)
                         }
                     }
@@ -895,6 +975,26 @@ fun <Row> SpreadsheetCreationDialog(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text("+5 Righe", fontSize = 12.sp)
+                            }
+                        }
+
+                        if (onClearAllRows != null && rowsSnapshot.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = { showClearConfirmAlert = true },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = ErrorRed
+                                ),
+                                border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = ErrorRed,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(clearAllLabel, fontSize = 12.sp, color = ErrorRed, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -981,7 +1081,7 @@ fun <Row> SpreadsheetCreationDialog(
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onDismiss) {
+                        TextButton(onClick = { attemptDismiss() }) {
                             Text("Annulla")
                         }
                         Button(
