@@ -273,6 +273,20 @@ fun MassiveDispositivoAntincendioDialog(
         return computeNextSequentialLoopAddress(usatiDraft)
     }
 
+    fun sortLoopDraftsInPlace() {
+        val sorted = loopDrafts.sortedWith(
+            compareBy<DispositivoLoopDraft>(
+                { it.loop },
+                { it.famiglia.ordinal },
+                { it.numeroIndirizzo ?: Int.MAX_VALUE }
+            )
+        )
+        if (sorted != loopDrafts.toList()) {
+            loopDrafts.clear()
+            loopDrafts.addAll(sorted)
+        }
+    }
+
     fun nextComuneIndirizzo(): String {
         val existing = comuniDrafts.map { it.indirizzo }
         return if (existing.none { it.isNotBlank() }) {
@@ -611,6 +625,7 @@ fun MassiveDispositivoAntincendioDialog(
                                                         numeroIndirizzo = gapAddr
                                                     )
                                                 )
+                                                sortLoopDraftsInPlace()
                                             }
                                         ) {
                                             Text(
@@ -636,6 +651,7 @@ fun MassiveDispositivoAntincendioDialog(
                                                         )
                                                     )
                                                 }
+                                                sortLoopDraftsInPlace()
                                             }
                                         ) {
                                             Text(
@@ -818,7 +834,9 @@ fun MassiveDispositivoAntincendioDialog(
         }
 
         is SezioneInserimentoAntincendio.Loop -> {
-            val activeRows = loopDrafts.filter { it.loop == sez.numero && it.famiglia == famigliaAttiva }
+            val activeRows = loopDrafts
+                .filter { it.loop == sez.numero && it.famiglia == famigliaAttiva }
+                .sortedBy { it.numeroIndirizzo ?: Int.MAX_VALUE }
             val columns = remember(sez.numero, famigliaAttiva, loopDrafts.size) {
                 buildLoopColumns(sez.numero, famigliaAttiva)
             }
@@ -832,7 +850,13 @@ fun MassiveDispositivoAntincendioDialog(
                 onUpdateRow = { idx, updated ->
                     val targetId = activeRows[idx].id
                     val globalIdx = loopDrafts.indexOfFirst { it.id == targetId }
-                    if (globalIdx >= 0) loopDrafts[globalIdx] = updated
+                    if (globalIdx >= 0) {
+                        val addressChanged = loopDrafts[globalIdx].numeroIndirizzo != updated.numeroIndirizzo
+                        loopDrafts[globalIdx] = updated
+                        if (addressChanged) {
+                            sortLoopDraftsInPlace()
+                        }
+                    }
                     validationError = null
                 },
                 onAddRow = {
@@ -843,6 +867,7 @@ fun MassiveDispositivoAntincendioDialog(
                             numeroIndirizzo = nextFreeIndirizzoFor(sez.numero, famigliaAttiva)
                         )
                     )
+                    sortLoopDraftsInPlace()
                     validationError = null
                 },
                 onAddMultipleRows = { count ->
@@ -855,6 +880,7 @@ fun MassiveDispositivoAntincendioDialog(
                             )
                         )
                     }
+                    sortLoopDraftsInPlace()
                     validationError = null
                 },
                 onDuplicateRow = null,
