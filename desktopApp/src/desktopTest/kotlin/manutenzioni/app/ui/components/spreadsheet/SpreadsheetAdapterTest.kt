@@ -1,5 +1,6 @@
 package manutenzioni.app.ui.components.spreadsheet
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
@@ -16,11 +17,32 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import kotlin.reflect.KClass
 import manutenzioni.app.ui.features.operativita.MassiveDispositivoAntincendioDialog
+import manutenzioni.app.ui.features.operativita.MassiveInterruttoreSpreadsheetDialog
+import manutenzioni.app.ui.features.operativita.MassiveLampadaSpreadsheetDialog
 import manutenzioni.app.ui.features.operativita.MassiveQuadroCreationDialog
+import manutenzioni.app.ui.features.operativita.buildInterruttoreTableSpec
+import manutenzioni.app.ui.features.operativita.buildLampadaTableSpec
+import manutenzioni.app.ui.features.operativita.buildLoopDraftsWithEmptyGaps
+import manutenzioni.app.ui.features.operativita.computeMissingLoopAddresses
+import manutenzioni.app.ui.features.operativita.computeNextSequentialLoopAddress
+import manutenzioni.app.ui.features.operativita.editor.components.MassiveAttivitaSpreadsheetDialog
+import manutenzioni.app.ui.features.operativita.editor.components.buildAttivitaTableSpec
+import manutenzioni.app.ui.features.operativita.toComuneDraft
+import manutenzioni.app.ui.features.operativita.toLoopDraftOrNull
 import manutenzioni.app.ui.theme.ManutenzioniTheme
+import manutenzioni.domain.model.Attivita
 import manutenzioni.domain.model.DispositivoRilevazione
+import manutenzioni.domain.model.ImpiantoEmergenza
+import manutenzioni.domain.model.InterruttoreBT
+import manutenzioni.domain.model.LampadaEmergenza
+import manutenzioni.domain.model.Periodo
 import manutenzioni.domain.model.QuadroBT
+import manutenzioni.domain.model.TipoComponenteComuneAntincendio
+import manutenzioni.domain.model.TipoModuloAntincendio
+import manutenzioni.domain.model.TipoPeriodo
+import manutenzioni.domain.model.TipoRivelatore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -1598,5 +1620,465 @@ class SpreadsheetAdapterTest {
     private fun doubleClick(scene: ImageComposeScene, position: Offset, startTimeMs: Long) {
         click(scene, position, startTimeMs)
         click(scene, position, startTimeMs + 60L)
+    }
+
+    @Test
+    fun lampadaTableSpecRoundTripsAndAutoIncrementsSigle() {
+        val spec = buildLampadaTableSpec(defaultPrefix = "EM")
+        val initial = listOf(
+            LampadaEmergenza(
+                id = "lamp-1",
+                sigla = "EM-01",
+                modello = "Formula 65 LED",
+                produttore = "Beghelli",
+                autonomia = "1h",
+                posizione = "Uscita Nord",
+                dataUltimoCambioBatteria = "15/03/2025",
+                note = "OK"
+            )
+        )
+        val draft0 = spec.toDraft(0, initial[0])
+        assertEquals("EM-01", draft0.sigla)
+        assertEquals("Formula 65 LED", draft0.modello)
+
+        val duplicated = spec.duplicateDraft(draft0, listOf(draft0))
+        assertEquals("EM-02", duplicated.sigla)
+        assertNotEquals(draft0.id, duplicated.id)
+
+        val emptyNext = spec.createEmptyDraft(listOf(draft0, duplicated))
+        assertEquals("EM-03", emptyNext.sigla)
+        assertTrue(spec.isDraftBlank(emptyNext), "Untouched empty draft must be treated as blank")
+
+        val validated = convertAndValidateDrafts(listOf(draft0, duplicated, emptyNext), spec)
+        assertTrue(validated.isSuccess)
+        val result = validated.getOrThrow()
+        assertEquals(2, result.size)
+        assertEquals("EM-01", result[0].sigla)
+        assertEquals("EM-02", result[1].sigla)
+
+        val invalidDateDraft = draft0.copy(dataUltimoCambioBatteria = "99/99/2025")
+        val invalidResult = convertAndValidateDrafts(listOf(invalidDateDraft), spec)
+        assertTrue(invalidResult.isFailure)
+    }
+
+    @Test
+    fun interruttoreTableSpecRoundTripsAndResolvesDefaultName() {
+        val spec = buildInterruttoreTableSpec(quadroSigla = "QG1", quadroDescrizione = "Quadro Generale")
+        val initial = InterruttoreBT(
+            id = "int-1",
+            nome = "ABB DDA202",
+            quantita = 2,
+            siglaCircuito = "QF1",
+            produttore = "ABB",
+            codiceArticolo = "DDA202",
+            caratteristicheTecniche = mapOf("taratura" to "0,03A-A"),
+            note = "Linea prese"
+        )
+        val draft0 = spec.toDraft(0, initial)
+        assertEquals("QF1", draft0.siglaCircuito)
+        assertEquals("0,03A-A", draft0.taratura)
+        assertEquals(2, draft0.quantita)
+
+        val duplicated = spec.duplicateDraft(draft0, listOf(draft0))
+        assertEquals("QF2", duplicated.siglaCircuito)
+
+        val emptyRow = spec.createEmptyDraft(listOf(draft0, duplicated))
+        assertEquals("QF3", emptyRow.siglaCircuito)
+        assertTrue(spec.isDraftBlank(emptyRow))
+
+        val validated = convertAndValidateDrafts(listOf(draft0, duplicated, emptyRow), spec)
+        assertTrue(validated.isSuccess)
+        val list = validated.getOrThrow()
+        assertEquals(2, list.size)
+        assertEquals("0,03A-A", list[0].caratteristicheTecniche["taratura"])
+        assertEquals("QF2", list[1].siglaCircuito)
+    }
+
+    @Test
+    fun attivitaTableSpecRoundTripsAndAutoIncrementsCodeSuffix() {
+        val spec = buildAttivitaTableSpec(codIntervento = "RI", nomeImpianto = "Rilevazione Incendi", isGlobalTemplate = true)
+        val initial = Attivita(
+            nAttivita = 1,
+            tipoAttivita = "B.2.1",
+            zona = "B.2 Verifica Periodica",
+            descrizione = "Esame visivo dello stato generale dell'impianto",
+            frequenza = Periodo(TipoPeriodo.M, 6),
+            obbligatoria = true,
+            notaPrecompilata = "Controllo integrale",
+            targetImpiantoCod = "CAB"
+        )
+        val draft0 = spec.toDraft(0, initial)
+        assertEquals("B.2.1", draft0.tipoAttivita)
+        assertEquals(TipoPeriodo.M, draft0.tipoPeriodo)
+        assertEquals(6, draft0.valorePeriodo)
+
+        val duplicated = spec.duplicateDraft(draft0, listOf(draft0))
+        assertEquals(2, duplicated.nAttivita)
+        assertEquals("B.2.2", duplicated.tipoAttivita)
+
+        val blankDraft = spec.createEmptyDraft(listOf(draft0, duplicated))
+        assertTrue(spec.isDraftBlank(blankDraft))
+
+        val validated = convertAndValidateDrafts(listOf(draft0, duplicated, blankDraft), spec)
+        assertTrue(validated.isSuccess)
+        val list = validated.getOrThrow()
+        assertEquals(2, list.size)
+        assertEquals("B.2.1", list[0].tipoAttivita)
+        assertEquals("B.2.2", list[1].tipoAttivita)
+        assertEquals("CAB", list[0].targetImpiantoCod)
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun massiveEditDialogsPrepopulateAndConfirmInComposeScene() {
+        val existingRi = listOf(
+            DispositivoRilevazione.ComponenteComune(
+                id = "c-1",
+                tipo = TipoComponenteComuneAntincendio.CENTRALE_INCENDIO,
+                indirizzo = "CENTR.1",
+                descrizione = "PORTINERIA"
+            ),
+            DispositivoRilevazione.RivelatoreLoop(
+                id = "r-1",
+                loop = 1,
+                numeroIndirizzo = 1,
+                tipo = TipoRivelatore.FUMO,
+                descrizione = "UFFICIO 1"
+            ),
+            DispositivoRilevazione.ModuloLoop(
+                id = "m-1",
+                loop = 1,
+                numeroIndirizzo = 1,
+                tipo = TipoModuloAntincendio.PULSANTE,
+                descrizione = "USCITA NORD"
+            )
+        )
+        assertEquals("CENTR.1", existingRi[0].let { (it as DispositivoRilevazione.ComponenteComune).toComuneDraft().indirizzo })
+        assertEquals(1, existingRi[1].toLoopDraftOrNull()?.numeroIndirizzo)
+        assertEquals(1, existingRi[2].toLoopDraftOrNull()?.numeroIndirizzo)
+
+        var confirmedRi: List<DispositivoRilevazione>? = null
+        val scene = ImageComposeScene(width = 1280, height = 800, density = Density(1f)) {
+            ManutenzioniTheme {
+                MassiveDispositivoAntincendioDialog(
+                    dispositiviEsistenti = existingRi,
+                    editExistingMode = true,
+                    onDismiss = {},
+                    onConfirmBatch = { confirmedRi = it }
+                )
+            }
+        }
+        try {
+            scene.render(0L)
+            repeat(3) { i -> scene.render((i + 1) * 20_000_000L) }
+            val saveBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any {
+                    it.text.startsWith("Salva Modifiche (3)")
+                } == true
+            }
+            assertNotNull(saveBtn, "MassiveDispositivoAntincendioDialog in editExistingMode must show Salva Modifiche (3)")
+            click(scene, saveBtn.boundsInRoot.center, timeMs = 100L)
+            repeat(4) { i -> scene.render(150_000_000L + i * 20_000_000L) }
+            assertNotNull(confirmedRi)
+            assertEquals(3, confirmedRi?.size)
+            assertEquals("c-1", confirmedRi!![0].id)
+            assertEquals("r-1", confirmedRi!![1].id)
+            assertEquals("m-1", confirmedRi!![2].id)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun antincendioLoopWithMissingAddresses5And6Proposes31AndShowsEmptyGapsInGrid() {
+        val addressesPresent = (1..4).toList() + (7..30).toList()
+        val existingDevices = addressesPresent.map { addr ->
+            DispositivoRilevazione.RivelatoreLoop(
+                id = "r-$addr",
+                loop = 1,
+                numeroIndirizzo = addr,
+                tipo = TipoRivelatore.FUMO,
+                descrizione = "SENSORE $addr"
+            )
+        }
+
+        // 1. Verifica che il prossimo indirizzo proposto sia 31 (max + 1) e NON 5 o 6
+        val usedSet = addressesPresent.toSet()
+        assertEquals(31, computeNextSequentialLoopAddress(usedSet))
+        assertEquals(listOf(5, 6), computeMissingLoopAddresses(usedSet))
+
+        // 2. Verifica che nella griglia di modifica siano pre-popolate tutte le 30 righe (1..30)
+        // con le righe 5 e 6 lasciate vuote in posizione
+        val draftsWithGaps = buildLoopDraftsWithEmptyGaps(existingDevices)
+        assertEquals(30, draftsWithGaps.size)
+        assertEquals((1..30).toList(), draftsWithGaps.mapNotNull { it.numeroIndirizzo })
+        assertTrue(draftsWithGaps[4].descrizione.isBlank(), "Address 5 must be an empty editable slot")
+        assertTrue(draftsWithGaps[5].descrizione.isBlank(), "Address 6 must be an empty editable slot")
+        assertEquals("SENSORE 4", draftsWithGaps[3].descrizione)
+        assertEquals("SENSORE 7", draftsWithGaps[6].descrizione)
+
+        // 3. Verifica nel ComposeScene che le righe 5 e 6 lasciate vuote siano ignorate al salvataggio senza errori
+        var confirmed: List<DispositivoRilevazione>? = null
+        val scene = ImageComposeScene(width = 1280, height = 800, density = Density(1f)) {
+            ManutenzioniTheme {
+                MassiveDispositivoAntincendioDialog(
+                    dispositiviEsistenti = existingDevices,
+                    editExistingMode = true,
+                    onDismiss = {},
+                    onConfirmBatch = { confirmed = it }
+                )
+            }
+        }
+        try {
+            scene.render(0L)
+            repeat(3) { i -> scene.render((i + 1) * 20_000_000L) }
+            val saveBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any {
+                    it.text.startsWith("Salva Modifiche (28)")
+                } == true
+            }
+            assertNotNull(saveBtn, "Only the 28 populated devices must be counted as ready")
+            click(scene, saveBtn.boundsInRoot.center, timeMs = 100L)
+            repeat(4) { i -> scene.render(150_000_000L + i * 20_000_000L) }
+            assertNotNull(confirmed)
+            assertEquals(28, confirmed?.size)
+            assertEquals(
+                addressesPresent,
+                confirmed!!.filterIsInstance<DispositivoRilevazione.RivelatoreLoop>().map { it.numeroIndirizzo }
+            )
+        } finally {
+            scene.close()
+        }
+    }
+
+    private data class CustomGasGridTarget(
+        val gasLabel: String,
+        val onConfirmed: (String) -> Unit
+    ) : MassiveGridTarget
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun massiveGridDialogFactoryDispatchesAllTargetsAndSupportsOcpExtension() {
+        val factory = DefaultMassiveGridDialogFactory()
+
+        val targets = listOf(
+            MassiveGridTarget.QuadroBtInterruttori(
+                quadro = QuadroBT(id = "q1", codIntervento = "Q", nomeCompleto = "Quadro"),
+                onConfirm = {}
+            ),
+            MassiveGridTarget.EmergenzaLampade(
+                impianto = ImpiantoEmergenza(id = "em1", codIntervento = "EM", nomeCompleto = "Emergenza"),
+                onConfirm = {}
+            ),
+            MassiveGridTarget.AntincendioDispositivi(
+                dispositivi = emptyList(),
+                onConfirm = {}
+            ),
+            MassiveGridTarget.AttivitaImpianto(
+                codIntervento = "Q",
+                nomeImpianto = "Quadro",
+                attivita = emptyList(),
+                onConfirm = {}
+            ),
+            MassiveGridTarget.NuoviQuadri(
+                cantiereId = "c1",
+                templateQuadro = null,
+                onConfirm = {}
+            )
+        )
+        targets.forEach { target ->
+            assertTrue(factory.supports(target), "Factory must support ${target::class.simpleName}")
+        }
+
+        val customTarget = CustomGasGridTarget("RIG-1") {}
+        assertFalse(factory.supports(customTarget))
+
+        var renderedCustomLabel: String? = null
+        factory.registerProvider(object : MassiveGridProvider<CustomGasGridTarget> {
+            override val targetClass: KClass<CustomGasGridTarget> = CustomGasGridTarget::class
+
+            @Composable
+            override fun RenderDialog(target: CustomGasGridTarget, onDismiss: () -> Unit) {
+                renderedCustomLabel = target.gasLabel
+            }
+        })
+        assertTrue(factory.supports(customTarget))
+
+        val scene = ImageComposeScene(width = 800, height = 600, density = Density(1f)) {
+            ManutenzioniTheme {
+                factory.Show(target = customTarget, onDismiss = {})
+            }
+        }
+        try {
+            scene.render(0L)
+            assertEquals("RIG-1", renderedCustomLabel)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun loopRowRemovalNeverUpdatesOrRenumbersRemainingAddresses() {
+        val initialAddresses = (1..4).toList() + (7..8).toList()
+        val existingDevices = initialAddresses.map { addr ->
+            DispositivoRilevazione.RivelatoreLoop(
+                id = "r-$addr",
+                loop = 1,
+                numeroIndirizzo = addr,
+                tipo = TipoRivelatore.FUMO,
+                descrizione = "SENSORE $addr"
+            )
+        }
+
+        var confirmed: List<DispositivoRilevazione>? = null
+        val scene = ImageComposeScene(width = 1280, height = 1000, density = Density(1f)) {
+            ManutenzioniTheme {
+                MassiveDispositivoAntincendioDialog(
+                    dispositiviEsistenti = existingDevices,
+                    onDismiss = {},
+                    onConfirmBatch = { confirmed = it }
+                )
+            }
+        }
+        try {
+            scene.render(0L)
+            repeat(3) { i -> scene.render((i + 1) * 20_000_000L) }
+
+            // Verifica assenza colonna visuale "#" (showRowIndex = false) per non confondere gli indirizzi fisici
+            val hashHeader = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "#" } == true
+            }
+            assertNull(hashHeader, "Loop grid must hide visual # index column so physical addresses are unambiguous")
+
+            // Trova i bottoni "Rimuovi riga" ordinati dall'alto verso il basso (righe 1..8)
+            val deleteButtons = findSemanticsNodes(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Rimuovi riga") == true
+            }.sortedBy { it.boundsInRoot.top }
+            assertEquals(8, deleteButtons.size, "Expected 8 rows (1..4, empty 5..6, 7..8)")
+
+            // Rimuovi la riga all'indirizzo 3 (index 2)
+            click(scene, deleteButtons[2].boundsInRoot.center, timeMs = 100L)
+            repeat(4) { i -> scene.render(160_000_000L + i * 20_000_000L) }
+
+            // Aggiungi una nuova riga in coda -> deve proporre 9 (max + 1), NON 3 né 5
+            val addRowBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Aggiungi Riga" } == true
+            }
+            assertNotNull(addRowBtn)
+            click(scene, addRowBtn.boundsInRoot.center, timeMs = 300L)
+            repeat(4) { i -> scene.render(360_000_000L + i * 20_000_000L) }
+
+            // Compila la nuova riga in coda (riga 9) per renderla valida al salvataggio
+            val descHeader = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Descrizione / Ubicazione *") } == true
+            }
+            assertNotNull(descHeader)
+            val rowLastDelete = findSemanticsNodes(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Rimuovi riga") == true
+            }.maxByOrNull { it.boundsInRoot.top }
+            assertNotNull(rowLastDelete)
+            click(
+                scene,
+                Offset(descHeader.boundsInRoot.center.x, rowLastDelete.boundsInRoot.center.y),
+                timeMs = 450L
+            )
+            scene.render(520_000_000L)
+            val focusedDesc = findFocusedEditableNode(scene)
+            assertNotNull(focusedDesc)
+            focusedDesc.config[SemanticsActions.SetText].action?.invoke(AnnotatedString("SENSORE NUOVO"))
+            scene.render(560_000_000L)
+
+            val saveBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Salva Modifiche") } == true
+            }
+            assertNotNull(saveBtn)
+            click(scene, saveBtn.boundsInRoot.center, timeMs = 620L)
+            repeat(4) { i -> scene.render(700_000_000L + i * 20_000_000L) }
+
+            val savedLoopAddresses = confirmed
+                ?.filterIsInstance<DispositivoRilevazione.RivelatoreLoop>()
+                ?.map { it.numeroIndirizzo }
+            assertEquals(
+                listOf(1, 2, 4, 7, 8, 9),
+                savedLoopAddresses,
+                "Removing address 3 must NEVER renumber 4, 7..8, and adding a new row must propose 9"
+            )
+        } finally {
+            scene.close()
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun clearRowsAndUnsavedChangesShowConfirmationAlerts() {
+        val lampade = listOf(
+            LampadaEmergenza(id = "l-1", sigla = "EM-01", modello = "Ecoled", autonomia = "1h"),
+            LampadaEmergenza(id = "l-2", sigla = "EM-02", modello = "Ecoled", autonomia = "3h")
+        )
+        var dismissCount = 0
+        var savedList: List<LampadaEmergenza>? = null
+
+        val scene = ImageComposeScene(width = 1280, height = 800, density = Density(1f)) {
+            ManutenzioniTheme {
+                MassiveLampadaSpreadsheetDialog(
+                    impianto = ImpiantoEmergenza(id = "em-1", codIntervento = "EM", nomeCompleto = "Emergenza", listaLampade = lampade),
+                    lampadeEsistenti = lampade,
+                    onDismiss = { dismissCount += 1 },
+                    onConfirm = { savedList = it }
+                )
+            }
+        }
+        try {
+            scene.render(0L)
+            repeat(3) { i -> scene.render((i + 1) * 20_000_000L) }
+
+            // 1. Click su "Svuota Tabella" -> deve comparire l'AlertDialog di conferma
+            val clearBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Svuota Tabella" } == true
+            }
+            assertNotNull(clearBtn)
+            click(scene, clearBtn.boundsInRoot.center, timeMs = 100L)
+            repeat(3) { i -> scene.render(160_000_000L + i * 20_000_000L) }
+
+            val clearConfirmTitle = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Conferma svuotamento" } == true
+            }
+            assertNotNull(clearConfirmTitle, "Clicking Svuota Tabella must open confirmation AlertDialog")
+
+            val confirmClearBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Svuota tutto" } == true
+            }
+            assertNotNull(confirmClearBtn)
+            click(scene, confirmClearBtn.boundsInRoot.center, timeMs = 260L)
+            repeat(3) { i -> scene.render(320_000_000L + i * 20_000_000L) }
+
+            // Ora la tabella è svuotata (hasUnsavedChanges = true). Premendo Annulla deve comparire l'AlertDialog "Modifiche non salvate"
+            val cancelBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Annulla" } == true
+            }
+            assertNotNull(cancelBtn)
+            click(scene, cancelBtn.boundsInRoot.center, timeMs = 420L)
+            repeat(3) { i -> scene.render(480_000_000L + i * 20_000_000L) }
+
+            val discardTitle = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Modifiche non salvate" } == true
+            }
+            assertNotNull(discardTitle, "Clicking Annulla with unsaved changes must open discard confirmation AlertDialog")
+            assertEquals(0, dismissCount, "onDismiss must not fire before confirming discard AlertDialog")
+
+            val exitWithoutSavingBtn = findSemanticsNode(scene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Esci senza salvare" } == true
+            }
+            assertNotNull(exitWithoutSavingBtn)
+            click(scene, exitWithoutSavingBtn.boundsInRoot.center, timeMs = 580L)
+            repeat(3) { i -> scene.render(640_000_000L + i * 20_000_000L) }
+
+            assertEquals(1, dismissCount)
+            assertNull(savedList)
+        } finally {
+            scene.close()
+        }
     }
 }

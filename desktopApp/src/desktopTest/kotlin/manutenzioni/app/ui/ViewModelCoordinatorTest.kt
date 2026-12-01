@@ -480,4 +480,64 @@ class ViewModelCoordinatorTest {
         assertEquals("ri-custom-1", triggered.id)
         assertEquals("cant-1", triggered.cantiereId)
     }
+
+    @Test
+    fun `Massive technical attachment replacement persists updated lists for QuadroBT Emergenza and Antincendio`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val repo = InMemoryManutenzioneRepository()
+        val cliente = Cliente(id = "cli-1", nome = "Cliente Test")
+        val cantiere = Cantiere(id = "cant-1", clienteId = "cli-1", nome = "Cantiere Massive Edit")
+        val quadro = QuadroBT(id = "q-1", cantiereId = "cant-1", codIntervento = "Q", nomeCompleto = "Quadro Q1", sigla = "Q1")
+        val emergenza = ImpiantoEmergenza(id = "em-1", cantiereId = "cant-1", codIntervento = "EM", nomeCompleto = "Emergenza")
+        val antincendio = RilevazioneAntincendio(id = "ri-1", cantiereId = "cant-1", codIntervento = "RI", nomeCompleto = "Rilevazione Incendi")
+        repo.clienti.add(cliente)
+        repo.cantieri.add(cantiere)
+        repo.impianti.addAll(listOf(quadro, emergenza, antincendio))
+
+        val viewModel = ManutenzioniViewModel(
+            repository = repo,
+            ioDispatcher = testDispatcher,
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+        viewModel.selectCliente(cliente)
+        advanceUntilIdle()
+        viewModel.selectCantiere(cantiere)
+        advanceUntilIdle()
+
+        val nuoviInterruttori = listOf(
+            InterruttoreBT(id = "i-1", nome = "ABB DDA202", siglaCircuito = "QF1", quantita = 1),
+            InterruttoreBT(id = "i-2", nome = "ABB DDA204", siglaCircuito = "QF2", quantita = 2)
+        )
+        viewModel.sostituisciInterruttoriInQuadro(quadro, nuoviInterruttori)
+        advanceUntilIdle()
+        val savedQuadro = repo.impianti.first { it.id == "q-1" } as QuadroBT
+        assertEquals(2, savedQuadro.listaInterruttori.size)
+        assertEquals("QF2", savedQuadro.listaInterruttori[1].siglaCircuito)
+
+        val nuoveLampade = listOf(
+            LampadaEmergenza(id = "l-1", sigla = "EM-01", modello = "Formula 65", autonomia = "1h"),
+            LampadaEmergenza(id = "l-2", sigla = "EM-02", modello = "Ecoled 3h", autonomia = "3h")
+        )
+        viewModel.sostituisciLampadeInEmergenza(emergenza, nuoveLampade)
+        advanceUntilIdle()
+        val savedEmergenza = repo.impianti.first { it.id == "em-1" } as ImpiantoEmergenza
+        assertEquals(2, savedEmergenza.listaLampade.size)
+        assertEquals("EM-02", savedEmergenza.listaLampade[1].sigla)
+
+        val nuoviDispositivi = listOf(
+            DispositivoRilevazione.RivelatoreLoop(
+                id = "d-1",
+                loop = 1,
+                numeroIndirizzo = 1,
+                tipo = TipoRivelatore.FUMO,
+                descrizione = "CORRIDOIO"
+            )
+        )
+        viewModel.sostituisciDispositiviInAntincendio(antincendio, nuoviDispositivi)
+        advanceUntilIdle()
+        val savedRi = repo.impianti.first { it.id == "ri-1" } as RilevazioneAntincendio
+        assertEquals(1, savedRi.listaDispositivi.size)
+        assertEquals("CORRIDOIO", savedRi.listaDispositivi[0].descrizione)
+    }
 }
