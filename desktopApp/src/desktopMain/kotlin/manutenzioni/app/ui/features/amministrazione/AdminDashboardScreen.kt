@@ -81,7 +81,8 @@ fun AdminDashboardScreen(
                     AdminImpiantiGlobaliTab(
                         impiantiGlobali = state.impiantiGlobali,
                         componentiStandard = state.componentiStandard,
-                        onUpdateGlobale = viewModel::updateImpiantoGlobale
+                        onUpdateGlobale = viewModel::updateImpiantoGlobale,
+                        onDeleteGlobale = viewModel::deleteImpianto
                     )
                 }
                 AdminTab.UTENTI -> {

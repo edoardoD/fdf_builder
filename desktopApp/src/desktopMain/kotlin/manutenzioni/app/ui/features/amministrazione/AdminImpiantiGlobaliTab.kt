@@ -8,37 +8,62 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.util.UUID
-import manutenzioni.domain.model.Impianto
-import manutenzioni.app.ui.components.spreadsheet.DefaultMassiveGridDialogFactory
-import manutenzioni.app.ui.components.spreadsheet.MassiveGridDialogFactory
-import manutenzioni.app.ui.components.spreadsheet.MassiveGridTarget
 import manutenzioni.app.ui.features.operativita.editor.ImpiantoEditor
 import manutenzioni.app.ui.theme.SlateBorder
+import manutenzioni.domain.model.ComponenteStandard
+import manutenzioni.domain.model.Impianto
+import manutenzioni.domain.model.ImpiantoStandard
 
 @Composable
 fun AdminImpiantiGlobaliTab(
     impiantiGlobali: List<Impianto>,
-    componentiStandard: List<manutenzioni.domain.model.ComponenteStandard>,
+    componentiStandard: List<ComponenteStandard>,
     onUpdateGlobale: (Impianto) -> Unit,
-    gridDialogFactory: MassiveGridDialogFactory = DefaultMassiveGridDialogFactory.shared
+    onDeleteGlobale: (String) -> Unit = {}
 ) {
     var impiantoInModifica by remember { mutableStateOf<Impianto?>(null) }
-    var activeMassiveGrid by remember { mutableStateOf<MassiveGridTarget?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
+    var impiantoInEliminazione by remember { mutableStateOf<Impianto?>(null) }
 
-    gridDialogFactory.Show(
-        target = activeMassiveGrid,
-        onDismiss = { activeMassiveGrid = null }
-    )
+    impiantoInEliminazione?.let { target ->
+        AlertDialog(
+            onDismissRequest = { impiantoInEliminazione = null },
+            title = { Text("Elimina Modello Impianto", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Sei sicuro di voler eliminare il modello '${target.nomeCompleto}' (${target.codIntervento}) dalla libreria globale?\n\n" +
+                        "Gli impianti già assegnati ai singoli cantieri resteranno invariati."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteGlobale(target.id)
+                        impiantoInEliminazione = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        backgroundColor = MaterialTheme.colors.error,
+                        contentColor = MaterialTheme.colors.onError
+                    )
+                ) {
+                    Text("Elimina", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { impiantoInEliminazione = null }) {
+                    Text("Annulla")
+                }
+            }
+        )
+    }
 
     if (impiantoInModifica != null) {
         Card(elevation = 8.dp, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxSize()) {
@@ -68,11 +93,14 @@ fun AdminImpiantiGlobaliTab(
         ) {
             Column {
                 Text("Libreria Impianti", style = MaterialTheme.typography.h6)
-                Text("Crea o aggiorna le matrici base. Le modifiche si propagano ai cantieri.", style = MaterialTheme.typography.caption)
+                Text(
+                    "Crea o aggiorna le matrici base. Le modifiche si propagano ai cantieri.",
+                    style = MaterialTheme.typography.caption
+                )
             }
-            
+
             Button(onClick = {
-                val nuovo = manutenzioni.domain.model.ImpiantoStandard(
+                val nuovo = ImpiantoStandard(
                     id = UUID.randomUUID().toString(),
                     codIntervento = "NUOVO",
                     nomeCompleto = "Nuovo Modello",
@@ -98,7 +126,7 @@ fun AdminImpiantiGlobaliTab(
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                items(impiantiGlobali) { impianto ->
+                items(impiantiGlobali, key = { it.id }) { impianto ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         elevation = 0.dp,
@@ -120,47 +148,21 @@ fun AdminImpiantiGlobaliTab(
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        activeMassiveGrid = MassiveGridTarget.AttivitaImpianto(
-                                            codIntervento = impianto.codIntervento,
-                                            nomeImpianto = impianto.nomeCompleto,
-                                            isGlobalTemplate = true,
-                                            attivita = impianto.listaAttivita,
-                                            onConfirm = { nuoveAttivita ->
-                                                onUpdateGlobale(impianto.copyWithBasicParams(listaAttivita = nuoveAttivita))
-                                                activeMassiveGrid = null
-                                            }
-                                        )
-                                    },
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        backgroundColor = MaterialTheme.colors.primary.copy(alpha = 0.08f),
-                                        contentColor = MaterialTheme.colors.primary
-                                    ),
-                                    border = BorderStroke(1.dp, MaterialTheme.colors.primary),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
+                                IconButton(onClick = { impiantoInModifica = impianto }) {
                                     Icon(
                                         Icons.Default.Edit,
-                                        contentDescription = "Modifica massiva attività in griglia",
-                                        modifier = Modifier.size(15.dp),
+                                        contentDescription = "Modifica",
                                         tint = MaterialTheme.colors.primary
                                     )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        "Griglia Attività (${impianto.listaAttivita.size})",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colors.primary
-                                    )
                                 }
-                                IconButton(onClick = {
-                                    impiantoInModifica = impianto
-                                }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Modifica", tint = MaterialTheme.colors.primary)
+                                IconButton(onClick = { impiantoInEliminazione = impianto }) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Elimina",
+                                        tint = MaterialTheme.colors.error
+                                    )
                                 }
                             }
                         }
