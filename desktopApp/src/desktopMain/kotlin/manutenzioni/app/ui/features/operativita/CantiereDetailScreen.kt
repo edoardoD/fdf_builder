@@ -18,6 +18,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import manutenzioni.app.ui.ManutenzioniUiState
+import manutenzioni.app.ui.components.spreadsheet.DefaultMassiveGridDialogFactory
+import manutenzioni.app.ui.components.spreadsheet.MassiveGridDialogFactory
+import manutenzioni.app.ui.components.spreadsheet.MassiveGridTarget
 import manutenzioni.app.ui.features.operativita.components.CantiereActionBar
 import manutenzioni.app.ui.features.operativita.components.CantiereSessionHeaderCard
 import manutenzioni.app.ui.features.operativita.editor.ImpiantoEditor
@@ -39,12 +42,15 @@ fun CantiereDetailScreen(
     onCreateNewImpianto: (Impianto?) -> Unit,
     onDeleteImpianto: (String) -> Unit,
     onAggiungiComponenteAQuadro: ((QuadroBT, InterruttoreBT) -> Unit)? = null,
+    onSostituisciInterruttoriInQuadro: ((QuadroBT, List<InterruttoreBT>) -> Unit)? = null,
     onSostituisciProduttore: ((QuadroBT, String, VarianteProdotto) -> Unit)? = null,
     onAggiungiLampadaAEmergenza: ((ImpiantoEmergenza, LampadaEmergenza) -> Unit)? = null,
     onAggiungiLampadeAEmergenza: ((ImpiantoEmergenza, List<LampadaEmergenza>) -> Unit)? = null,
     onAggiornaLampadaInEmergenza: ((ImpiantoEmergenza, LampadaEmergenza) -> Unit)? = null,
+    onSostituisciLampadeInEmergenza: ((ImpiantoEmergenza, List<LampadaEmergenza>) -> Unit)? = null,
     onAggiungiDispositiviAdAntincendio: ((RilevazioneAntincendio, List<DispositivoRilevazione>) -> Unit)? = null,
     onAggiornaDispositivoInAntincendio: ((RilevazioneAntincendio, DispositivoRilevazione) -> Unit)? = null,
+    onSostituisciDispositiviInAntincendio: ((RilevazioneAntincendio, List<DispositivoRilevazione>) -> Unit)? = null,
     onDismissAntincendioLoopTrigger: () -> Unit = {},
     onExportStandaloneTechnicalSheet: ((Impianto) -> Unit)? = null,
     onExportCantiereInterruttoriPdf: () -> Unit = {},
@@ -58,7 +64,8 @@ fun CantiereDetailScreen(
     onAddImpiantiFromTemplates: (List<Impianto>) -> Unit = { templates -> templates.forEach { onCreateNewImpianto(it) } },
     onOpenSessionePdfFile: (String) -> Unit = {},
     onRestoreSessioneVerifica: (SessioneVerifica) -> Unit = {},
-    onDeleteSessioneVerifica: (String) -> Unit = {}
+    onDeleteSessioneVerifica: (String) -> Unit = {},
+    gridDialogFactory: MassiveGridDialogFactory = DefaultMassiveGridDialogFactory.shared
 ) {
     var impiantoInModifica by remember { mutableStateOf<Impianto?>(null) }
     var showNuovoImpiantoDialog by remember { mutableStateOf(false) }
@@ -77,12 +84,15 @@ fun CantiereDetailScreen(
                     isReadOnlyAdminFields = true,
                     catalogoApprovato = state.catalogoApprovato,
                     onAggiungiComponenteAQuadro = onAggiungiComponenteAQuadro,
+                    onSostituisciInterruttoriInQuadro = onSostituisciInterruttoriInQuadro,
                     onSostituisciProduttore = onSostituisciProduttore,
                     onAggiungiLampadaAEmergenza = onAggiungiLampadaAEmergenza,
                     onAggiungiLampadeAEmergenza = onAggiungiLampadeAEmergenza,
                     onAggiornaLampadaInEmergenza = onAggiornaLampadaInEmergenza,
+                    onSostituisciLampadeInEmergenza = onSostituisciLampadeInEmergenza,
                     onAggiungiDispositiviAdAntincendio = onAggiungiDispositiviAdAntincendio,
                     onAggiornaDispositivoInAntincendio = onAggiornaDispositivoInAntincendio,
+                    onSostituisciDispositiviInAntincendio = onSostituisciDispositiviInAntincendio,
                     onExportStandaloneTechnicalSheet = onExportStandaloneTechnicalSheet,
                     onSave = { impianto, _ -> 
                         onSaveImpianto(impianto)
@@ -152,33 +162,40 @@ fun CantiereDetailScreen(
         )
     }
 
-    if (showMassiveQuadroDialog) {
-        MassiveQuadroCreationDialog(
+    val pendingRiTrigger = state.pendingAntincendioLoopTrigger
+        ?.takeIf { it.cantiereId == state.selectedCantiere?.id }
+    val activeCantiereGridTarget: MassiveGridTarget? = when {
+        showMassiveQuadroDialog -> MassiveGridTarget.NuoviQuadri(
             cantiereId = state.selectedCantiere?.id ?: "",
             templateQuadro = selectedQuadroTemplate,
-            interruttoriDisponibili = state.componentiStandard.filter { it.tipo == TipoComponenteStandard.INTERRUTTORE_BT }.map { InterruttoreBT(nome = it.nome) },
-            onDismiss = { showMassiveQuadroDialog = false },
-            onSave = { nuoviQuadri ->
+            interruttoriDisponibili = state.componentiStandard
+                .filter { it.tipo == TipoComponenteStandard.INTERRUTTORE_BT }
+                .map { InterruttoreBT(nome = it.nome) },
+            onConfirm = { nuoviQuadri ->
                 nuoviQuadri.forEach { onSaveImpianto(it) }
                 showMassiveQuadroDialog = false
             }
         )
-    }
-
-    val pendingRiTrigger = state.pendingAntincendioLoopTrigger
-        ?.takeIf { it.cantiereId == state.selectedCantiere?.id }
-    if (!showMassiveQuadroDialog && pendingRiTrigger != null) {
-        MassiveDispositivoAntincendioDialog(
-            dispositiviEsistenti = pendingRiTrigger.listaDispositivi,
+        pendingRiTrigger != null -> MassiveGridTarget.AntincendioDispositivi(
+            dispositivi = pendingRiTrigger.listaDispositivi,
             cantiereNome = state.selectedCantiere?.nome,
-            onDismiss = { onDismissAntincendioLoopTrigger() },
-            onConfirmBatch = { nuovi ->
-                if (onAggiungiDispositiviAdAntincendio != null) {
-                    onAggiungiDispositiviAdAntincendio.invoke(pendingRiTrigger, nuovi)
+            onConfirm = { listaAggiornata ->
+                if (onSostituisciDispositiviInAntincendio != null) {
+                    onSostituisciDispositiviInAntincendio.invoke(pendingRiTrigger, listaAggiornata)
                 } else {
-                    onSaveImpianto(pendingRiTrigger.copy(listaDispositivi = pendingRiTrigger.listaDispositivi + nuovi))
+                    onSaveImpianto(pendingRiTrigger.copy(listaDispositivi = listaAggiornata))
                 }
                 onDismissAntincendioLoopTrigger()
+            }
+        )
+        else -> null
+    }
+    if (activeCantiereGridTarget != null) {
+        gridDialogFactory.Show(
+            target = activeCantiereGridTarget,
+            onDismiss = {
+                if (showMassiveQuadroDialog) showMassiveQuadroDialog = false
+                else onDismissAntincendioLoopTrigger()
             }
         )
     }

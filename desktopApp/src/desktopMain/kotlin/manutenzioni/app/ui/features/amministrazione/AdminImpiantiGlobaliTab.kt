@@ -13,9 +13,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.util.UUID
 import manutenzioni.domain.model.Impianto
+import manutenzioni.app.ui.components.spreadsheet.DefaultMassiveGridDialogFactory
+import manutenzioni.app.ui.components.spreadsheet.MassiveGridDialogFactory
+import manutenzioni.app.ui.components.spreadsheet.MassiveGridTarget
 import manutenzioni.app.ui.features.operativita.editor.ImpiantoEditor
 import manutenzioni.app.ui.theme.SlateBorder
 
@@ -23,10 +28,17 @@ import manutenzioni.app.ui.theme.SlateBorder
 fun AdminImpiantiGlobaliTab(
     impiantiGlobali: List<Impianto>,
     componentiStandard: List<manutenzioni.domain.model.ComponenteStandard>,
-    onUpdateGlobale: (Impianto) -> Unit
+    onUpdateGlobale: (Impianto) -> Unit,
+    gridDialogFactory: MassiveGridDialogFactory = DefaultMassiveGridDialogFactory.shared
 ) {
     var impiantoInModifica by remember { mutableStateOf<Impianto?>(null) }
+    var activeMassiveGrid by remember { mutableStateOf<MassiveGridTarget?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
+
+    gridDialogFactory.Show(
+        target = activeMassiveGrid,
+        onDismiss = { activeMassiveGrid = null }
+    )
 
     if (impiantoInModifica != null) {
         Card(elevation = 8.dp, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxSize()) {
@@ -98,14 +110,58 @@ fun AdminImpiantiGlobaliTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(impianto.nomeCompleto, style = MaterialTheme.typography.body1)
-                                Text("Codice: ${impianto.codIntervento}", style = MaterialTheme.typography.caption, color = MaterialTheme.colors.secondary)
+                                Text(
+                                    "Codice: ${impianto.codIntervento} • Attività: ${impianto.listaAttivita.size}",
+                                    style = MaterialTheme.typography.caption,
+                                    color = MaterialTheme.colors.secondary
+                                )
                             }
-                            IconButton(onClick = {
-                                impiantoInModifica = impianto
-                            }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Modifica", tint = MaterialTheme.colors.primary)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        activeMassiveGrid = MassiveGridTarget.AttivitaImpianto(
+                                            codIntervento = impianto.codIntervento,
+                                            nomeImpianto = impianto.nomeCompleto,
+                                            isGlobalTemplate = true,
+                                            attivita = impianto.listaAttivita,
+                                            onConfirm = { nuoveAttivita ->
+                                                onUpdateGlobale(impianto.copyWithBasicParams(listaAttivita = nuoveAttivita))
+                                                activeMassiveGrid = null
+                                            }
+                                        )
+                                    },
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        backgroundColor = MaterialTheme.colors.primary.copy(alpha = 0.08f),
+                                        contentColor = MaterialTheme.colors.primary
+                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colors.primary),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = "Modifica massiva attività in griglia",
+                                        modifier = Modifier.size(15.dp),
+                                        tint = MaterialTheme.colors.primary
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        "Griglia Attività (${impianto.listaAttivita.size})",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colors.primary
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    impiantoInModifica = impianto
+                                }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Modifica", tint = MaterialTheme.colors.primary)
+                                }
                             }
                         }
                     }

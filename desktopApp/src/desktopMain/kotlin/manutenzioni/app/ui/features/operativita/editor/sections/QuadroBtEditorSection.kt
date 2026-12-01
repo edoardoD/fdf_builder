@@ -23,7 +23,7 @@ fun QuadroBtEditorSection(
     interruttori: List<InterruttoreBT>,
     onInterruttoriChange: (List<InterruttoreBT>) -> Unit,
     catalogoApprovato: List<ComponenteApprovato>,
-    onOpenAddDialog: () -> Unit,
+    onOpenGrid: () -> Unit,
     onEditInterruttore: (InterruttoreBT) -> Unit,
     onSostituisciProduttore: ((QuadroBT, String, VarianteProdotto) -> Unit)?,
     onAggiungiComponenteAQuadro: ((QuadroBT, InterruttoreBT) -> Unit)?,
@@ -141,7 +141,7 @@ fun QuadroBtEditorSection(
                 }
             }
         },
-        onAddItem = onOpenAddDialog,
+        onOpenGrid = onOpenGrid,
         onEditItem = onEditInterruttore,
         onCloneItem = { interruttore ->
             val existingSigle = interruttori.mapNotNull { it.siglaCircuito }
@@ -161,10 +161,9 @@ fun QuadroBtEditorSection(
         onDeleteItem = { interruttore ->
             onInterruttoriChange(interruttori - interruttore)
         },
-        onClearAll = { onInterruttoriChange(emptyList()) },
         onExportStandalonePdf = onExportStandalonePdf,
-        addButtonLabel = "Aggiungi Componente",
-        emptyMessage = "Nessun componente registrato per questo quadro. Clicca su 'Aggiungi Componente' per iniziare.",
+        gridButtonLabel = "Gestisci Componenti",
+        emptyMessage = "Nessun componente registrato per questo quadro. Clicca su 'Gestisci Componenti' per aprire la tabella.",
         modifier = modifier
     )
 }

@@ -3,9 +3,10 @@ package manutenzioni.app.ui.features.operativita.editor
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -13,6 +14,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import manutenzioni.app.ui.components.spreadsheet.DefaultMassiveGridDialogFactory
+import manutenzioni.app.ui.components.spreadsheet.MassiveGridDialogFactory
+import manutenzioni.app.ui.components.spreadsheet.MassiveGridTarget
 import manutenzioni.app.ui.features.operativita.*
 import manutenzioni.app.ui.features.operativita.editor.components.AttivitaCard
 import manutenzioni.app.ui.features.operativita.editor.sections.*
@@ -25,22 +29,26 @@ fun ImpiantoEditor(
     isNew: Boolean = impianto.codIntervento.isBlank(),
     isReadOnlyAdminFields: Boolean = false,
     catalogoApprovato: List<ComponenteApprovato> = emptyList(),
+    gridDialogFactory: MassiveGridDialogFactory = DefaultMassiveGridDialogFactory.shared,
     onAggiungiComponenteAQuadro: ((QuadroBT, InterruttoreBT) -> Unit)? = null,
+    onSostituisciInterruttoriInQuadro: ((QuadroBT, List<InterruttoreBT>) -> Unit)? = null,
     onSostituisciProduttore: ((QuadroBT, String, VarianteProdotto) -> Unit)? = null,
     onAggiungiLampadaAEmergenza: ((ImpiantoEmergenza, LampadaEmergenza) -> Unit)? = null,
     onAggiungiLampadeAEmergenza: ((ImpiantoEmergenza, List<LampadaEmergenza>) -> Unit)? = null,
     onAggiornaLampadaInEmergenza: ((ImpiantoEmergenza, LampadaEmergenza) -> Unit)? = null,
+    onSostituisciLampadeInEmergenza: ((ImpiantoEmergenza, List<LampadaEmergenza>) -> Unit)? = null,
     onAggiungiDispositiviAdAntincendio: ((RilevazioneAntincendio, List<DispositivoRilevazione>) -> Unit)? = null,
     onAggiornaDispositivoInAntincendio: ((RilevazioneAntincendio, DispositivoRilevazione) -> Unit)? = null,
+    onSostituisciDispositiviInAntincendio: ((RilevazioneAntincendio, List<DispositivoRilevazione>) -> Unit)? = null,
     onExportStandaloneTechnicalSheet: ((Impianto) -> Unit)? = null,
     onSave: (Impianto, Boolean) -> Unit,
     onCancel: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    var showAggiungiComponenteDialog by remember { mutableStateOf(false) }
+    var activeMassiveGrid by remember { mutableStateOf<MassiveGridTarget?>(null) }
     var interruttoreInModifica by remember { mutableStateOf<InterruttoreBT?>(null) }
-    var showAggiungiLampadaDialog by remember { mutableStateOf(false) }
     var lampadaInModifica by remember { mutableStateOf<LampadaEmergenza?>(null) }
+    var dispositivoToEdit by remember { mutableStateOf<DispositivoRilevazione?>(null) }
 
     var codIntervento by remember(impianto) { mutableStateOf(impianto.codIntervento) }
     var nomeCompleto by remember(impianto) { mutableStateOf(impianto.nomeCompleto) }
@@ -87,8 +95,6 @@ fun ImpiantoEditor(
             )
         )
     }
-    var showAddDispositivoDialog by remember { mutableStateOf(false) }
-    var dispositivoToEdit by remember { mutableStateOf<DispositivoRilevazione?>(null) }
 
     val currentQuadro = (impianto as? QuadroBT) ?: QuadroBT(
         id = impianto.id,
@@ -118,26 +124,20 @@ fun ImpiantoEditor(
         listaLampade = lampadeEmergenza
     )
 
-    if (showAggiungiComponenteDialog && isQuadro) {
-        AggiungiComponenteDialog(
-            quadro = currentQuadro.copy(
-                sigla = siglaQuadro.trim(),
-                descrizioneQuadro = descrizioneQuadro.trim(),
-                listaInterruttori = interruttoriQuadro
-            ),
-            onDismiss = { showAggiungiComponenteDialog = false },
-            onConferma = { nuovoInterruttore ->
-                val nuovaLista = interruttoriQuadro + nuovoInterruttore
-                interruttoriQuadro = nuovaLista
-                showAggiungiComponenteDialog = false
-                onAggiungiComponenteAQuadro?.invoke(
-                    currentQuadro.copy(listaInterruttori = nuovaLista),
-                    nuovoInterruttore
-                )
-            }
-        )
-    }
+    val currentAntincendio = antincendioConfig.copy(
+        id = impianto.id,
+        codIntervento = codIntervento.trim().ifBlank { "RI" },
+        nomeCompleto = nomeCompleto.trim().ifBlank { "Impianto rilevazione incendi" },
+        premessa = premessa.ifBlank { null },
+        listaAttivita = attivitaList,
+        listaNormative = impianto.listaNormative,
+        cantiereId = impianto.cantiereId,
+        quantita = 1,
+        noteSpecifiche = noteSpecifiche.ifBlank { null },
+        listaDispositivi = dispositiviAntincendio
+    )
 
+    // Dialog puntuali (Alert) per la modifica del singolo componente su ciascun Technical Attachment
     if (interruttoreInModifica != null && isQuadro) {
         ModificaComponenteDialog(
             quadro = currentQuadro.copy(
@@ -155,29 +155,6 @@ fun ImpiantoEditor(
                     interruttoriQuadro = mList
                 }
                 interruttoreInModifica = null
-            }
-        )
-    }
-
-    if (showAggiungiLampadaDialog && isEmergenza) {
-        AggiungiLampadaDialog(
-            impianto = currentEmergenza.copy(listaLampade = lampadeEmergenza),
-            onDismiss = { showAggiungiLampadaDialog = false },
-            onConferma = { nuoveLampade ->
-                val nuovaLista = lampadeEmergenza + nuoveLampade
-                lampadeEmergenza = nuovaLista
-                showAggiungiLampadaDialog = false
-                if (onAggiungiLampadeAEmergenza != null) {
-                    onAggiungiLampadeAEmergenza.invoke(
-                        currentEmergenza.copy(listaLampade = nuovaLista),
-                        nuoveLampade
-                    )
-                } else if (nuoveLampade.size == 1) {
-                    onAggiungiLampadaAEmergenza?.invoke(
-                        currentEmergenza.copy(listaLampade = nuovaLista),
-                        nuoveLampade.first()
-                    )
-                }
             }
         )
     }
@@ -203,60 +180,32 @@ fun ImpiantoEditor(
         )
     }
 
-    val currentAntincendio = antincendioConfig.copy(
-        id = impianto.id,
-        codIntervento = codIntervento.trim().ifBlank { "RI" },
-        nomeCompleto = nomeCompleto.trim().ifBlank { "Impianto rilevazione incendi" },
-        premessa = premessa.ifBlank { null },
-        listaAttivita = attivitaList,
-        listaNormative = impianto.listaNormative,
-        cantiereId = impianto.cantiereId,
-        quantita = 1,
-        noteSpecifiche = noteSpecifiche.ifBlank { null },
-        listaDispositivi = dispositiviAntincendio
-    )
-
-    if (showAddDispositivoDialog && isAntincendio) {
-        val editing = dispositivoToEdit
-        if (editing == null) {
-            MassiveDispositivoAntincendioDialog(
-                dispositiviEsistenti = dispositiviAntincendio,
-                onDismiss = { showAddDispositivoDialog = false },
-                onConfirmBatch = { nuovi ->
-                    val previousImpianto = currentAntincendio.copy(listaDispositivi = dispositiviAntincendio)
-                    dispositiviAntincendio = dispositiviAntincendio + nuovi
-                    showAddDispositivoDialog = false
-                    onAggiungiDispositiviAdAntincendio?.invoke(
-                        previousImpianto,
-                        nuovi
-                    )
+    if (dispositivoToEdit != null && isAntincendio) {
+        AggiungiDispositivoDialog(
+            dispositivoIniziale = dispositivoToEdit!!,
+            dispositiviEsistenti = dispositiviAntincendio,
+            onDismiss = { dispositivoToEdit = null },
+            onConfirm = { dispSalvato ->
+                val idx = dispositiviAntincendio.indexOfFirst { it.id == dispSalvato.id }
+                if (idx >= 0) {
+                    val mList = dispositiviAntincendio.toMutableList()
+                    mList[idx] = dispSalvato
+                    dispositiviAntincendio = mList
                 }
-            )
-        } else {
-            AggiungiDispositivoDialog(
-                dispositivoIniziale = editing,
-                dispositiviEsistenti = dispositiviAntincendio,
-                onDismiss = {
-                    showAddDispositivoDialog = false
-                    dispositivoToEdit = null
-                },
-                onConfirm = { dispSalvato ->
-                    val idx = dispositiviAntincendio.indexOfFirst { it.id == dispSalvato.id }
-                    if (idx >= 0) {
-                        val mList = dispositiviAntincendio.toMutableList()
-                        mList[idx] = dispSalvato
-                        dispositiviAntincendio = mList
-                    }
-                    onAggiornaDispositivoInAntincendio?.invoke(
-                        currentAntincendio.copy(listaDispositivi = dispositiviAntincendio),
-                        dispSalvato
-                    )
-                    showAddDispositivoDialog = false
-                    dispositivoToEdit = null
-                }
-            )
-        }
+                onAggiornaDispositivoInAntincendio?.invoke(
+                    currentAntincendio.copy(listaDispositivi = dispositiviAntincendio),
+                    dispSalvato
+                )
+                dispositivoToEdit = null
+            }
+        )
     }
+
+    // Dispatch centralizzato via Factory Pattern per tutte le viste tabellari unificate
+    gridDialogFactory.Show(
+        target = activeMassiveGrid,
+        onDismiss = { activeMassiveGrid = null }
+    )
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
@@ -391,27 +340,35 @@ fun ImpiantoEditor(
 
         if (isQuadro) {
             item {
+                val snapshotQuadro = currentQuadro.copy(
+                    sigla = siglaQuadro.trim(),
+                    descrizioneQuadro = descrizioneQuadro.trim(),
+                    listaInterruttori = interruttoriQuadro
+                )
                 QuadroBtEditorSection(
-                    quadro = currentQuadro.copy(
-                        sigla = siglaQuadro.trim(),
-                        descrizioneQuadro = descrizioneQuadro.trim(),
-                        listaInterruttori = interruttoriQuadro
-                    ),
+                    quadro = snapshotQuadro,
                     interruttori = interruttoriQuadro,
                     onInterruttoriChange = { interruttoriQuadro = it },
                     catalogoApprovato = catalogoApprovato,
-                    onOpenAddDialog = { showAggiungiComponenteDialog = true },
+                    onOpenGrid = {
+                        activeMassiveGrid = MassiveGridTarget.QuadroBtInterruttori(
+                            quadro = snapshotQuadro,
+                            interruttori = interruttoriQuadro,
+                            onConfirm = { nuoviInterruttori ->
+                                interruttoriQuadro = nuoviInterruttori
+                                activeMassiveGrid = null
+                                onSostituisciInterruttoriInQuadro?.invoke(
+                                    snapshotQuadro.copy(listaInterruttori = nuoviInterruttori),
+                                    nuoviInterruttori
+                                )
+                            }
+                        )
+                    },
                     onEditInterruttore = { interruttoreInModifica = it },
                     onSostituisciProduttore = onSostituisciProduttore,
                     onAggiungiComponenteAQuadro = onAggiungiComponenteAQuadro,
                     onExportStandalonePdf = {
-                        onExportStandaloneTechnicalSheet?.invoke(
-                            currentQuadro.copy(
-                                sigla = siglaQuadro.trim(),
-                                descrizioneQuadro = descrizioneQuadro.trim(),
-                                listaInterruttori = interruttoriQuadro
-                            )
-                        )
+                        onExportStandaloneTechnicalSheet?.invoke(snapshotQuadro)
                     }
                 )
             }
@@ -419,21 +376,34 @@ fun ImpiantoEditor(
 
         if (isEmergenza) {
             item {
+                val snapshotEmergenza = currentEmergenza.copy(listaLampade = lampadeEmergenza)
                 EmergenzaEditorSection(
-                    currentEmergenza = currentEmergenza,
+                    currentEmergenza = snapshotEmergenza,
                     lampade = lampadeEmergenza,
                     onLampadeChange = { lampadeEmergenza = it },
                     codIntervento = codIntervento,
-                    onOpenAddDialog = { showAggiungiLampadaDialog = true },
+                    onOpenGrid = {
+                        activeMassiveGrid = MassiveGridTarget.EmergenzaLampade(
+                            impianto = snapshotEmergenza,
+                            lampade = lampadeEmergenza,
+                            onConfirm = { nuoveLampade ->
+                                lampadeEmergenza = nuoveLampade
+                                activeMassiveGrid = null
+                                onSostituisciLampadeInEmergenza?.invoke(
+                                    snapshotEmergenza.copy(listaLampade = nuoveLampade),
+                                    nuoveLampade
+                                )
+                            }
+                        )
+                    },
                     onEditLampada = { lampadaInModifica = it },
                     onAggiungiLampadeAEmergenza = onAggiungiLampadeAEmergenza,
                     onAggiungiLampadaAEmergenza = onAggiungiLampadaAEmergenza,
                     onExportStandalonePdf = {
                         onExportStandaloneTechnicalSheet?.invoke(
-                            currentEmergenza.copy(
+                            snapshotEmergenza.copy(
                                 codIntervento = codIntervento,
-                                nomeCompleto = nomeCompleto,
-                                listaLampade = lampadeEmergenza
+                                nomeCompleto = nomeCompleto
                             )
                         )
                     }
@@ -459,13 +429,22 @@ fun ImpiantoEditor(
                     },
                     dispositivi = dispositiviAntincendio,
                     onDispositiviChange = { dispositiviAntincendio = it },
-                    onOpenAddDialog = {
-                        dispositivoToEdit = null
-                        showAddDispositivoDialog = true
+                    onOpenGrid = {
+                        activeMassiveGrid = MassiveGridTarget.AntincendioDispositivi(
+                            dispositivi = dispositiviAntincendio,
+                            onConfirm = { listaAggiornata ->
+                                val snapshotAntincendio = currentAntincendio.copy(listaDispositivi = listaAggiornata)
+                                dispositiviAntincendio = listaAggiornata
+                                activeMassiveGrid = null
+                                onSostituisciDispositiviInAntincendio?.invoke(
+                                    snapshotAntincendio,
+                                    listaAggiornata
+                                )
+                            }
+                        )
                     },
                     onEditDispositivo = { disp ->
                         dispositivoToEdit = disp
-                        showAddDispositivoDialog = true
                     },
                     onExportStandalonePdf = {
                         onExportStandaloneTechnicalSheet?.invoke(
@@ -480,7 +459,7 @@ fun ImpiantoEditor(
             }
         }
 
-        // Sezione Attività
+        // Sezione Attività (header unificato: apre direttamente la tabella pre-caricata via Factory)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -495,23 +474,31 @@ fun ImpiantoEditor(
                 )
                 Button(
                     onClick = {
-                        val maxNum = attivitaList.maxOfOrNull { it.nAttivita } ?: 0
-                        attivitaList = attivitaList + Attivita(
-                            nAttivita = maxNum + 1,
-                            tipoAttivita = "Nuova Attività",
-                            descrizione = "",
-                            frequenza = Periodo(TipoPeriodo.A, 1)
+                        activeMassiveGrid = MassiveGridTarget.AttivitaImpianto(
+                            codIntervento = codIntervento,
+                            nomeImpianto = nomeCompleto,
+                            isGlobalTemplate = !isReadOnlyAdminFields,
+                            attivita = attivitaList,
+                            onConfirm = { nuoveAttivita ->
+                                attivitaList = nuoveAttivita
+                                activeMassiveGrid = null
+                            }
                         )
                     },
                     colors = ButtonDefaults.buttonColors(
                         backgroundColor = MaterialTheme.colors.primary,
                         contentColor = Color.White
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(6.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Aggiungi Attività", fontSize = 12.sp)
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Gestisci Attività in Tabella", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

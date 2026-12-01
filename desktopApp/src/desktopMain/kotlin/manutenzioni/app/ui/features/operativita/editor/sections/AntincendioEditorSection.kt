@@ -23,7 +23,7 @@ fun AntincendioEditorSection(
     onImpiantoConfigChange: (RilevazioneAntincendio) -> Unit,
     dispositivi: List<DispositivoRilevazione>,
     onDispositiviChange: (List<DispositivoRilevazione>) -> Unit,
-    onOpenAddDialog: () -> Unit,
+    onOpenGrid: () -> Unit,
     onEditDispositivo: (DispositivoRilevazione) -> Unit,
     onExportStandalonePdf: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -482,7 +482,7 @@ fun AntincendioEditorSection(
                     )
                 }
             },
-            onAddItem = onOpenAddDialog,
+            onOpenGrid = onOpenGrid,
             onEditItem = onEditDispositivo,
             onCloneItem = { disp ->
                 val duplicato: DispositivoRilevazione? = when (disp) {
@@ -531,10 +531,9 @@ fun AntincendioEditorSection(
             onDeleteItem = { disp ->
                 onDispositiviChange(dispositivi.filterNot { it.id == disp.id })
             },
-            onClearAll = { onDispositiviChange(emptyList()) },
             onExportStandalonePdf = onExportStandalonePdf,
-            addButtonLabel = "Aggiungi al Loop",
-            emptyMessage = "Nessun componente registrato. Clicca 'Aggiungi al Loop' per inserire Componenti Comuni o dispositivi su Loop 1..8.",
+            gridButtonLabel = "Gestisci Loop & Comuni",
+            emptyMessage = "Nessun componente registrato. Clicca 'Gestisci Loop & Comuni' per aprire la tabella.",
             modifier = Modifier
         )
     }

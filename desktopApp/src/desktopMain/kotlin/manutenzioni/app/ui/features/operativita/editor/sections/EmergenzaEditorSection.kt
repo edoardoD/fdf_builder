@@ -22,7 +22,7 @@ fun EmergenzaEditorSection(
     lampade: List<LampadaEmergenza>,
     onLampadeChange: (List<LampadaEmergenza>) -> Unit,
     codIntervento: String,
-    onOpenAddDialog: () -> Unit,
+    onOpenGrid: () -> Unit,
     onEditLampada: (LampadaEmergenza) -> Unit,
     onAggiungiLampadeAEmergenza: ((ImpiantoEmergenza, List<LampadaEmergenza>) -> Unit)?,
     onAggiungiLampadaAEmergenza: ((ImpiantoEmergenza, LampadaEmergenza) -> Unit)?,
@@ -77,7 +77,7 @@ fun EmergenzaEditorSection(
                 }
             }
         },
-        onAddItem = onOpenAddDialog,
+        onOpenGrid = onOpenGrid,
         onEditItem = onEditLampada,
         onCloneItem = { lampada ->
             val nextSigla = SiglaCloneHelper.findNextSiglaForClone(
@@ -106,10 +106,9 @@ fun EmergenzaEditorSection(
         onDeleteItem = { lampada ->
             onLampadeChange(lampade - lampada)
         },
-        onClearAll = { onLampadeChange(emptyList()) },
         onExportStandalonePdf = onExportStandalonePdf,
-        addButtonLabel = "Aggiungi Lampade",
-        emptyMessage = "Nessuna lampada registrata. Clicca 'Aggiungi Lampade' per iniziare.",
+        gridButtonLabel = "Gestisci Lampade",
+        emptyMessage = "Nessuna lampada registrata. Clicca 'Gestisci Lampade' per aprire la tabella.",
         modifier = modifier
     )
 }
