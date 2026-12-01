@@ -108,23 +108,8 @@ object CalendarioScadenzeCalculator {
                 if (frequenzeInScadenza.isNotEmpty()) {
                     val freqMassima = frequenzeInScadenza.last()
                     val attivitaRisolte = CrossPlantAttivitaResolver.resolveAttivita(impianto, impianti, freqMassima)
-                    val descrizione = when (impianto) {
-                        is QuadroBT -> {
-                            val siglaPart = impianto.sigla.trim()
-                            val descPart = impianto.descrizioneQuadro.trim()
-                            when {
-                                descPart.isNotEmpty() && siglaPart.isNotEmpty() -> "$descPart ($siglaPart)"
-                                siglaPart.isNotEmpty() -> "${impianto.nomeCompleto} ($siglaPart)"
-                                else -> impianto.nomeCompleto
-                            }
-                        }
-                        else -> impianto.nomeCompleto
-                    }
-                    val codDisplay = if (impianto is QuadroBT && impianto.sigla.isNotBlank()) {
-                        "${impianto.codIntervento} - ${impianto.sigla}"
-                    } else {
-                        impianto.codIntervento
-                    }
+                    val descrizione = impianto.calendarioDescrizione
+                    val codDisplay = impianto.siglaCartiglio
 
                     val attivitaFormattate = attivitaRisolte.mapIndexed { idx, att ->
                         val zonaLabel = att.zona?.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""

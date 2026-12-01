@@ -93,6 +93,18 @@ sealed class Impianto {
         get() = nomeCompleto
 
     /**
+     * Prefisso base per la generazione file PDF in batch (es. sigla quadro per [QuadroBT], [codIntervento] altrimenti).
+     */
+    open val pdfFileBasePrefix: String
+        get() = codIntervento.trim().replace(" ", "_")
+
+    /**
+     * Descrizione formattata per il calendario scadenze globale.
+     */
+    open val calendarioDescrizione: String
+        get() = nomeCompleto
+
+    /**
      * Etichetta distintiva della tecnologia/configurazione (es. "Interruttore: SF6", "EM (Emergenza)").
      * Restituisce null se l'impianto non ha una sotto-tipologia configurata.
      */
@@ -269,6 +281,24 @@ data class QuadroBT(
 
     override val nomeConSigla: String
         get() = if (sigla.isNotBlank()) "$nomeCompleto (${sigla.trim()})" else nomeCompleto
+
+    override val pdfFileBasePrefix: String
+        get() = if (sigla.isNotBlank()) {
+            sigla.trim().replace(" ", "_").replace("/", "-").replace("\\", "-")
+        } else {
+            super.pdfFileBasePrefix
+        }
+
+    override val calendarioDescrizione: String
+        get() {
+            val siglaPart = sigla.trim()
+            val descPart = descrizioneQuadro.trim()
+            return when {
+                descPart.isNotEmpty() && siglaPart.isNotEmpty() -> "$descPart ($siglaPart)"
+                siglaPart.isNotEmpty() -> "$nomeCompleto ($siglaPart)"
+                else -> nomeCompleto
+            }
+        }
 
     override val subtipoLabel: String?
         get() = if (sigla.isNotBlank()) "Sigla: ${sigla.trim()}" else null
@@ -1019,97 +1049,6 @@ fun Cantiere.promoteInterventoToPrecedente(nuovaDataIntervento: String? = null):
         dataInterventoPrecedente = current ?: dataInterventoPrecedente,
         dataIntervento = trimmedNuova
     )
-}
-
-
-/**
- * Normalizza il tipo concreto dell'impianto a partire dal suo codice intervento,
- * garantendo che schede generiche caricate da JSON o MongoDB vengano istanziate
- * come la rispettiva sottoclasse polimorfica (QuadroBT, ImpiantoEmergenza, RilevazioneAntincendio, RilevazioneGas).
- */
-fun Impianto.normalizeType(): Impianto {
-    val numberedAttivita = listaAttivita.mapIndexed { idx, att ->
-        if (att.nAttivita == idx + 1) att else att.copy(nAttivita = idx + 1)
-    }
-    return when {
-        this !is ImpiantoEmergenza && ImpiantoCodici.isEmergenza(codIntervento) -> {
-            ImpiantoEmergenza(
-                id = id,
-                codIntervento = codIntervento,
-                nomeCompleto = nomeCompleto,
-                premessa = premessa,
-                listaAttivita = numberedAttivita,
-                listaNormative = listaNormative,
-                cantiereId = cantiereId,
-                quantita = quantita,
-                noteSpecifiche = noteSpecifiche,
-                listaLampade = emptyList()
-            )
-        }
-        this !is QuadroBT && ImpiantoCodici.isQuadroBT(codIntervento) -> {
-            QuadroBT(
-                id = id,
-                codIntervento = codIntervento,
-                nomeCompleto = nomeCompleto,
-                premessa = premessa,
-                listaAttivita = numberedAttivita,
-                listaNormative = listaNormative,
-                cantiereId = cantiereId,
-                quantita = quantita,
-                noteSpecifiche = noteSpecifiche,
-                sigla = "",
-                descrizioneQuadro = "",
-                listaInterruttori = emptyList()
-            )
-        }
-        this !is RilevazioneAntincendio && ImpiantoCodici.isAntincendio(codIntervento) -> {
-            RilevazioneAntincendio(
-                id = id,
-                codIntervento = codIntervento,
-                nomeCompleto = nomeCompleto,
-                premessa = premessa ?: manutenzioni.domain.service.rules.Uni11224RiCatalog.PREMESSA_SICUREZZA_RI,
-                listaAttivita = manutenzioni.domain.service.rules.Uni11224RiCatalog.normalizeRiAttivita(numberedAttivita),
-                listaNormative = listaNormative.ifEmpty { manutenzioni.domain.service.rules.Uni11224RiCatalog.LISTA_NORMATIVE_RI },
-                cantiereId = cantiereId,
-                quantita = quantita,
-                noteSpecifiche = noteSpecifiche,
-                quantitaComponenti = (this as? ImpiantoRilevazione)?.quantitaComponenti ?: emptyMap(),
-                listaDispositivi = (this as? RilevazioneAntincendio)?.listaDispositivi ?: emptyList()
-            )
-        }
-        this is RilevazioneAntincendio -> {
-            val normalizedAttivita = manutenzioni.domain.service.rules.Uni11224RiCatalog.normalizeRiAttivita(numberedAttivita)
-            if (normalizedAttivita != listaAttivita) copy(listaAttivita = normalizedAttivita) else this
-        }
-        this !is RilevazioneGas && ImpiantoCodici.isGas(codIntervento) -> {
-            RilevazioneGas(
-                id = id,
-                codIntervento = codIntervento,
-                nomeCompleto = nomeCompleto,
-                premessa = premessa,
-                listaAttivita = numberedAttivita,
-                listaNormative = listaNormative,
-                cantiereId = cantiereId,
-                quantita = quantita,
-                noteSpecifiche = noteSpecifiche
-            )
-        }
-        this !is QuadroMQT && ImpiantoCodici.isQuadroMQT(codIntervento) -> {
-            QuadroMQT(
-                id = id,
-                codIntervento = codIntervento,
-                nomeCompleto = nomeCompleto,
-                premessa = premessa,
-                listaAttivita = numberedAttivita,
-                listaNormative = listaNormative,
-                cantiereId = cantiereId,
-                quantita = quantita,
-                noteSpecifiche = noteSpecifiche,
-                tipoInterruttore = (this as? QuadroMQT)?.tipoInterruttore
-            )
-        }
-        else -> if (numberedAttivita != listaAttivita) copyWithBasicParams(listaAttivita = numberedAttivita) else this
-    }
 }
 
 /**

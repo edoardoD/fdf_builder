@@ -10,7 +10,7 @@ import manutenzioni.app.data.ManutenzioniDatabase
 import manutenzioni.domain.model.RuoloUtente
 import manutenzioni.domain.model.Utente
 import manutenzioni.domain.model.normalizeDates
-import manutenzioni.domain.model.normalizeType
+import manutenzioni.domain.service.DefaultImpiantoFactory
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
@@ -217,12 +217,12 @@ class JsonDatabaseStorage(
 
     /**
      * Applica le normalizzazioni obbligatorie ai modelli:
-     * - Impianti: `normalizeType()`
+     * - Impianti: `DefaultImpiantoFactory.shared.normalize`
      * - Cantieri: `normalizeDates()`
      * - Utenti: seed utente admin di default se lista vuota
      */
     private fun normalize(db: ManutenzioniDatabase): ManutenzioniDatabase {
-        val normalizedImpianti = db.impianti.map { it.normalizeType() }
+        val normalizedImpianti = db.impianti.map { DefaultImpiantoFactory.shared.normalize(it) }
         val normalizedCantieri = db.cantieri.map { it.normalizeDates() }
         val utentiWithAdmin = if (db.utenti.isEmpty()) {
             listOf(

@@ -7,7 +7,6 @@ import kotlinx.coroutines.withContext
 import manutenzioni.domain.model.BatchResult
 import manutenzioni.domain.model.Impianto
 import manutenzioni.domain.model.Periodo
-import manutenzioni.domain.model.QuadroBT
 import java.io.File
 
 /**
@@ -119,11 +118,7 @@ abstract class AbstractPdfGeneratorStrategy(
             outputDir.mkdirs()
         }
 
-        val prefix = if (impianto is QuadroBT && impianto.sigla.isNotBlank()) {
-            impianto.sigla.trim().replace(" ", "_").replace("/", "-").replace("\\", "-")
-        } else {
-            impianto.codIntervento.trim().replace(" ", "_")
-        }
+        val prefix = impianto.pdfFileBasePrefix
         val baseName = "${prefix}_${frequenza.codiceCartiglio()}"
         val generatedFiles = mutableListOf<File>()
         val errors = mutableMapOf<Int, String>()

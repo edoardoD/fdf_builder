@@ -2,6 +2,7 @@ package manutenzioni.app.service.html
 
 import manutenzioni.app.service.attachments.TechnicalSheetHtmlRenderer
 import manutenzioni.domain.model.*
+import manutenzioni.domain.service.DefaultImpiantoFactory
 import manutenzioni.domain.service.HtmlRenderContext
 import manutenzioni.domain.service.attachments.TechnicalAttachmentRegistry
 import manutenzioni.domain.service.rules.Uni11224RiCatalog
@@ -57,7 +58,7 @@ class RiLibrettoHtmlBuilder(
         attachmentRegistry: TechnicalAttachmentRegistry
     ): String {
         val ri = (context.impianto as? RilevazioneAntincendio)
-            ?: (context.impianto.normalizeType() as? RilevazioneAntincendio)
+            ?: (DefaultImpiantoFactory.shared.normalize(context.impianto) as? RilevazioneAntincendio)
             ?: RilevazioneAntincendio(
                 id = context.impianto.id,
                 codIntervento = context.impianto.codIntervento,
