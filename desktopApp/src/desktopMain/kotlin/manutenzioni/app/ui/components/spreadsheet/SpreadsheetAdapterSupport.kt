@@ -150,11 +150,9 @@ internal fun parseNumericIntCellInput(raw: String, range: IntRange): NumericPars
  * Restituisce `null` se la chiave non è presente in [rows] (evitando che callback asincroni
  * obsoleti su una riga eliminata mutino una riga adiacente traslata).
  */
-@Suppress("UNUSED_PARAMETER")
 internal fun <Row> resolveLiveRowIndex(
     rows: List<Row>,
     key: Any,
-    fallbackIndex: Int = -1,
     rowKey: (Int, Row) -> Any
 ): Int? = rows.indices.firstOrNull { idx -> rowKey(idx, rows[idx]) == key }
 

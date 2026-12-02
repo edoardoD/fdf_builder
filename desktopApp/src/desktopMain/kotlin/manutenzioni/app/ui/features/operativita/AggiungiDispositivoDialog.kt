@@ -198,7 +198,6 @@ fun buildLoopDraftsWithEmptyGaps(
 fun MassiveDispositivoAntincendioDialog(
     dispositiviEsistenti: List<DispositivoRilevazione>,
     cantiereNome: String? = null,
-    @Suppress("UNUSED_PARAMETER") editExistingMode: Boolean = true,
     onDismiss: () -> Unit,
     onConfirmBatch: (List<DispositivoRilevazione>) -> Unit
 ) {

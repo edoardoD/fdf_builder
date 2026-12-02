@@ -196,7 +196,6 @@ class SpreadsheetAdapterTest {
         val resolved = resolveLiveRowIndex(
             rows = originalRows,
             key = "r2",
-            fallbackIndex = 0,
             rowKey = { _, row -> row.id }
         )
         assertEquals(1, resolved)
@@ -205,7 +204,6 @@ class SpreadsheetAdapterTest {
         val deletedKey = resolveLiveRowIndex(
             rows = originalRows,
             key = "deleted-row-id",
-            fallbackIndex = 0,
             rowKey = { _, row -> row.id }
         )
         assertNull(deletedKey)
@@ -213,7 +211,6 @@ class SpreadsheetAdapterTest {
         val outOfBounds = resolveLiveRowIndex(
             rows = emptyList<SampleRow>(),
             key = "missing",
-            fallbackIndex = 0,
             rowKey = { _, row -> row.id }
         )
         assertNull(outOfBounds)
@@ -1762,7 +1759,6 @@ class SpreadsheetAdapterTest {
             ManutenzioniTheme {
                 MassiveDispositivoAntincendioDialog(
                     dispositiviEsistenti = existingRi,
-                    editExistingMode = true,
                     onDismiss = {},
                     onConfirmBatch = { confirmedRi = it }
                 )
@@ -1824,7 +1820,6 @@ class SpreadsheetAdapterTest {
             ManutenzioniTheme {
                 MassiveDispositivoAntincendioDialog(
                     dispositiviEsistenti = existingDevices,
-                    editExistingMode = true,
                     onDismiss = {},
                     onConfirmBatch = { confirmed = it }
                 )
@@ -2281,7 +2276,6 @@ class SpreadsheetAdapterTest {
             ManutenzioniTheme {
                 manutenzioni.app.ui.features.amministrazione.AdminImpiantiGlobaliTab(
                     impiantiGlobali = listOf(globalTemplate),
-                    componentiStandard = emptyList(),
                     onUpdateGlobale = {},
                     onDeleteGlobale = { deletedId = it }
                 )

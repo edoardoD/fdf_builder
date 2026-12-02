@@ -26,7 +26,6 @@ import manutenzioni.domain.service.ImpiantoFactory
 
 @Composable
 fun ImpiantoEditor(
-    @Suppress("UNUSED_PARAMETER") componentiStandard: List<ComponenteStandard> = emptyList(),
     impianto: Impianto,
     isNew: Boolean = impianto.codIntervento.isBlank(),
     isReadOnlyAdminFields: Boolean = false,

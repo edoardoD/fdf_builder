@@ -72,7 +72,6 @@ fun CantiereDetailScreen(
             Card(elevation = 8.dp, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxSize()) {
                 ImpiantoEditor(
                     impianto = impiantoInModifica!!,
-                    componentiStandard = state.componentiStandard,
                     isReadOnlyAdminFields = true,
                     catalogoApprovato = state.catalogoApprovato,
                     onPersistImpiantoImmediate = onPersistImpiantoImmediate,

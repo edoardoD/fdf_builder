@@ -16,14 +16,12 @@ import java.util.UUID
 import manutenzioni.app.ui.components.ConfirmDeleteEntityDialog
 import manutenzioni.app.ui.components.ItemListCard
 import manutenzioni.app.ui.features.operativita.editor.ImpiantoEditor
-import manutenzioni.domain.model.ComponenteStandard
 import manutenzioni.domain.model.Impianto
 import manutenzioni.domain.model.ImpiantoStandard
 
 @Composable
 fun AdminImpiantiGlobaliTab(
     impiantiGlobali: List<Impianto>,
-    componentiStandard: List<ComponenteStandard>,
     onUpdateGlobale: (Impianto) -> Unit,
     onDeleteGlobale: (String) -> Unit = {}
 ) {
@@ -48,7 +46,6 @@ fun AdminImpiantiGlobaliTab(
         Card(elevation = 8.dp, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxSize()) {
             ImpiantoEditor(
                 impianto = impiantoInModifica!!,
-                componentiStandard = componentiStandard,
                 isReadOnlyAdminFields = false, // Permette di modificare Codice e Nome!
                 onSave = { impianto, _ ->
                     onUpdateGlobale(impianto)

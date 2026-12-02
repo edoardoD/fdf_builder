@@ -5,7 +5,7 @@ import com.itextpdf.forms.fields.PdfButtonFormField
 import com.itextpdf.forms.fields.properties.CheckBoxType
 import com.itextpdf.html2pdf.ConverterProperties
 import com.itextpdf.html2pdf.HtmlConverter
-import com.itextpdf.html2pdf.resolver.font.DefaultFontProvider
+import com.itextpdf.styledxmlparser.resolver.font.BasicFontProvider
 import com.itextpdf.kernel.pdf.PdfDocument
 import com.itextpdf.kernel.pdf.PdfName
 import com.itextpdf.kernel.pdf.PdfReader
@@ -57,7 +57,7 @@ open class Pdf(
             FileInputStream(htmlFile).use { htmlInput ->
                 val converterProperties = ConverterProperties().apply {
                     setCreateAcroForm(true)
-                    setFontProvider(DefaultFontProvider(true, true, true))
+                    setFontProvider(BasicFontProvider(true, true, true))
                 }
                 PdfWriter(rawPdfBytes, WriterProperties().setPdfVersion(PdfVersion.PDF_1_7)).use { rawWriter ->
                     val rawPdfDoc = PdfDocument(rawWriter)

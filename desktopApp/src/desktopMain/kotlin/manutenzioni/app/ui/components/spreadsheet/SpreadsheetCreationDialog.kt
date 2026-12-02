@@ -88,8 +88,7 @@ private enum class PendingRowActionType {
 private data class PendingRowAction(
     val nonce: Int,
     val type: PendingRowActionType,
-    val rowKey: Any,
-    val fallbackIndex: Int
+    val rowKey: Any
 )
 
 private class FocusManagerRef(var value: FocusManager)
@@ -201,7 +200,6 @@ fun <Row> SpreadsheetCreationDialog(
             val clickIdx = resolveLiveRowIndex(
                 rows = clickRows,
                 key = action.rowKey,
-                fallbackIndex = action.fallbackIndex,
                 rowKey = latestRowKey.value
             )
             if (clickIdx != null) {
@@ -493,7 +491,6 @@ fun <Row> SpreadsheetCreationDialog(
                             val liveIdx = resolveLiveRowIndex(
                                 rows = rowsNow,
                                 key = wrapper.key,
-                                fallbackIndex = wrapper.originalIndex,
                                 rowKey = latestRowKey.value
                             )
                             val liveRow = if (liveIdx != null) rowsNow[liveIdx] else wrapper.row
@@ -541,7 +538,6 @@ fun <Row> SpreadsheetCreationDialog(
                                                 val clickIdx = resolveLiveRowIndex(
                                                     rows = clickRows,
                                                     key = wrapper.key,
-                                                    fallbackIndex = wrapper.originalIndex,
                                                     rowKey = latestRowKey.value
                                                 )
                                                 if (clickIdx != null) {
@@ -596,7 +592,6 @@ fun <Row> SpreadsheetCreationDialog(
                             val liveIdx = resolveLiveRowIndex(
                                 rows = rowsNow,
                                 key = wrapper.key,
-                                fallbackIndex = wrapper.originalIndex,
                                 rowKey = latestRowKey.value
                             )
                             val liveRow = if (liveIdx != null) rowsNow[liveIdx] else wrapper.row
@@ -606,7 +601,6 @@ fun <Row> SpreadsheetCreationDialog(
                                 val updateIdx = resolveLiveRowIndex(
                                     rows = updateRows,
                                     key = wrapper.key,
-                                    fallbackIndex = wrapper.originalIndex,
                                     rowKey = latestRowKey.value
                                 )
                                 if (updateIdx != null) {
@@ -679,8 +673,7 @@ fun <Row> SpreadsheetCreationDialog(
                                         pendingRowAction = PendingRowAction(
                                             nonce = actionNonce,
                                             type = PendingRowActionType.DUPLICATE,
-                                            rowKey = rowKeySnapshot,
-                                            fallbackIndex = wrapper.originalIndex
+                                            rowKey = rowKeySnapshot
                                         )
                                         handedOffToEffect = true
                                     } finally {
@@ -728,8 +721,7 @@ fun <Row> SpreadsheetCreationDialog(
                                     pendingRowAction = PendingRowAction(
                                         nonce = actionNonce,
                                         type = PendingRowActionType.REMOVE,
-                                        rowKey = rowKeySnapshot,
-                                        fallbackIndex = wrapper.originalIndex
+                                        rowKey = rowKeySnapshot
                                     )
                                     handedOffToEffect = true
                                 } finally {
