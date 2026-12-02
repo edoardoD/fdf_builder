@@ -1,6 +1,5 @@
 package manutenzioni.app.ui.features.amministrazione
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,8 +10,6 @@ import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.runtime.*
@@ -22,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import manutenzioni.app.ui.components.ItemListCard
 import manutenzioni.app.ui.theme.SlateBorder
 import manutenzioni.domain.model.Cantiere
 import manutenzioni.domain.model.Cliente
@@ -116,100 +114,68 @@ fun AdminUtentiTab(
                 val isCurrent = utente.id == utenteAttivo.id
                 val isAdminRole = utente.ruolo == RuoloUtente.ADMIN
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = 0.dp,
-                    border = BorderStroke(if (isCurrent) 2.dp else 1.dp, if (isCurrent) MaterialTheme.colors.primary else SlateBorder),
-                    shape = RoundedCornerShape(8.dp),
-                    backgroundColor = MaterialTheme.colors.surface
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Person,
-                                contentDescription = null,
-                                tint = if (isAdminRole) MaterialTheme.colors.primary else Color(0xFF2E7D32),
-                                modifier = Modifier.size(28.dp)
-                            )
-                            Column {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = utente.nomeCompleto,
-                                        style = MaterialTheme.typography.subtitle1,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .background(
-                                                if (isAdminRole) Color(0xFFEFF6FF) else Color(0xFFE8F5E9),
-                                                RoundedCornerShape(4.dp)
-                                            )
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = utente.ruolo.label,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isAdminRole) MaterialTheme.colors.primary else Color(0xFF2E7D32)
-                                        )
-                                    }
-                                    if (isCurrent) {
-                                        Text(
-                                            text = "● PROFILO ATTIVO",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colors.primary
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = if (isAdminRole) {
-                                        "@${utente.username} • Accesso globale a tutte le anagrafiche, cantieri e master"
-                                    } else {
-                                        "@${utente.username} • Cantieri assegnati: ${utente.cantieriAssegnatiIds.size}"
-                                    },
-                                    style = MaterialTheme.typography.caption,
-                                    color = MaterialTheme.colors.secondary
+                ItemListCard(
+                    title = utente.nomeCompleto,
+                    titleStyle = MaterialTheme.typography.subtitle1.copy(fontWeight = FontWeight.Bold),
+                    subtitle = if (isAdminRole) {
+                        "@${utente.username} • Accesso globale a tutte le anagrafiche, cantieri e master"
+                    } else {
+                        "@${utente.username} • Cantieri assegnati: ${utente.cantieriAssegnatiIds.size}"
+                    },
+                    highlighted = isCurrent,
+                    leadingContent = {
+                        Icon(
+                            Icons.Default.Person,
+                            contentDescription = null,
+                            tint = if (isAdminRole) MaterialTheme.colors.primary else Color(0xFF2E7D32),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    },
+                    titleBadges = {
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    if (isAdminRole) Color(0xFFEFF6FF) else Color(0xFFE8F5E9),
+                                    RoundedCornerShape(4.dp)
                                 )
-                            }
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            if (!isCurrent) {
-                                OutlinedButton(onClick = { onSelectUtenteAttivo(utente) }) {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Imposta come Attivo", fontSize = 12.sp)
-                                }
-                            }
-                            IconButton(onClick = {
-                                utenteInEditing = utente
-                                showDialog = true
-                            }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Modifica", tint = MaterialTheme.colors.primary)
-                            }
-                            if (utenti.size > 1) {
-                                IconButton(onClick = { onDeleteUtente(utente.id) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Elimina", tint = MaterialTheme.colors.error)
-                                }
+                            Text(
+                                text = utente.ruolo.label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isAdminRole) MaterialTheme.colors.primary else Color(0xFF2E7D32)
+                            )
+                        }
+                        if (isCurrent) {
+                            Text(
+                                text = "● PROFILO ATTIVO",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colors.primary
+                            )
+                        }
+                    },
+                    trailingContent = if (!isCurrent) {
+                        {
+                            OutlinedButton(
+                                onClick = { onSelectUtenteAttivo(utente) },
+                                modifier = Modifier.padding(end = 4.dp)
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Imposta come Attivo", fontSize = 12.sp)
                             }
                         }
-                    }
-                }
+                    } else null,
+                    onEdit = {
+                        utenteInEditing = utente
+                        showDialog = true
+                    },
+                    onDelete = if (utenti.size > 1) {
+                        { onDeleteUtente(utente.id) }
+                    } else null
+                )
             }
         }
     }

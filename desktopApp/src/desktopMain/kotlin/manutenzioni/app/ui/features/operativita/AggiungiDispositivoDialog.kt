@@ -8,10 +8,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,203 +20,220 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import manutenzioni.domain.model.DispositivoRilevazione
-import manutenzioni.domain.service.DateValidationUtils
 import manutenzioni.app.ui.components.ItalianDateInputField
-import java.util.UUID
+import manutenzioni.domain.model.DispositivoRilevazione
+import manutenzioni.domain.model.TipoComponenteComuneAntincendio
+import manutenzioni.domain.model.TipoModuloAntincendio
+import manutenzioni.domain.model.TipoRivelatore
+import manutenzioni.domain.service.DateValidationUtils
 
-private val TIPI_DISPOSITIVO_SUGGERITI = listOf(
-    "FUMO", "TERMO", "OTTICO", "MODULO", "PULSANTE", "ASPIRAZIONE", "CONDOTTA", "FIAMMA"
-)
-
-private val INSTALLAZIONI_SUGGERITE = listOf(
-    "A VISTA", "CONTROSOFFITTO", "PAVIMENTO", "CANALE"
-)
-
+/**
+ * Dialog di modifica puntuale per un singolo componente già registrato
+ * ([DispositivoRilevazione.ComponenteComune], [DispositivoRilevazione.RivelatoreLoop], [DispositivoRilevazione.ModuloLoop]).
+ */
 @Composable
 fun AggiungiDispositivoDialog(
-    dispositivoIniziale: DispositivoRilevazione? = null,
-    defaultLoop: Int = 1,
-    suggestedIndirizzo: String = "",
+    dispositivoIniziale: DispositivoRilevazione,
+    dispositiviEsistenti: List<DispositivoRilevazione> = emptyList(),
     onDismiss: () -> Unit,
     onConfirm: (DispositivoRilevazione) -> Unit
 ) {
-    val isEdit = dispositivoIniziale != null
+    var selectedLoop by remember {
+        mutableStateOf(
+            when (dispositivoIniziale) {
+                is DispositivoRilevazione.RivelatoreLoop -> dispositivoIniziale.loop
+                is DispositivoRilevazione.ModuloLoop -> dispositivoIniziale.loop
+                is DispositivoRilevazione.ComponenteComune -> 1
+            }
+        )
+    }
+    var indirizzoComune by remember {
+        mutableStateOf((dispositivoIniziale as? DispositivoRilevazione.ComponenteComune)?.indirizzo ?: "")
+    }
+    var numeroIndirizzoLoop by remember {
+        mutableStateOf(
+            when (dispositivoIniziale) {
+                is DispositivoRilevazione.RivelatoreLoop -> dispositivoIniziale.numeroIndirizzo.toString()
+                is DispositivoRilevazione.ModuloLoop -> dispositivoIniziale.numeroIndirizzo.toString()
+                is DispositivoRilevazione.ComponenteComune -> "1"
+            }
+        )
+    }
+    var tipoComune by remember {
+        mutableStateOf((dispositivoIniziale as? DispositivoRilevazione.ComponenteComune)?.tipo ?: TipoComponenteComuneAntincendio.CENTRALE_INCENDIO)
+    }
+    var tipoCustomComune by remember {
+        mutableStateOf((dispositivoIniziale as? DispositivoRilevazione.ComponenteComune)?.tipoCustom ?: "")
+    }
+    var tipoRivelatore by remember {
+        mutableStateOf((dispositivoIniziale as? DispositivoRilevazione.RivelatoreLoop)?.tipo ?: TipoRivelatore.FUMO)
+    }
+    var tipoModulo by remember {
+        mutableStateOf((dispositivoIniziale as? DispositivoRilevazione.ModuloLoop)?.tipo ?: TipoModuloAntincendio.PULSANTE)
+    }
+    var tipoCustomModulo by remember {
+        mutableStateOf((dispositivoIniziale as? DispositivoRilevazione.ModuloLoop)?.tipoCustom ?: "")
+    }
 
-    var selectedLoop by remember { mutableStateOf(dispositivoIniziale?.loop ?: defaultLoop.coerceIn(1, 4)) }
-    var indirizzo by remember { mutableStateOf(dispositivoIniziale?.indirizzo ?: suggestedIndirizzo) }
-    var tipo by remember { mutableStateOf(dispositivoIniziale?.tipo ?: "FUMO") }
-    var installazione by remember { mutableStateOf(dispositivoIniziale?.installazione ?: "") }
-    var descrizione by remember { mutableStateOf(dispositivoIniziale?.descrizione ?: "") }
-    var zona by remember { mutableStateOf(dispositivoIniziale?.zona ?: "") }
-    var dataInstallazione by remember { mutableStateOf(dispositivoIniziale?.dataInstallazione ?: "") }
-    var note by remember { mutableStateOf(dispositivoIniziale?.note ?: "") }
-
+    var installazione by remember { mutableStateOf(dispositivoIniziale.installazione ?: "") }
+    var descrizione by remember { mutableStateOf(dispositivoIniziale.descrizione) }
+    var zona by remember { mutableStateOf(dispositivoIniziale.zona ?: "") }
+    var dataInstallazione by remember { mutableStateOf(dispositivoIniziale.dataInstallazione ?: "") }
+    var note by remember { mutableStateOf(dispositivoIniziale.note ?: "") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(12.dp),
             elevation = 8.dp,
-            modifier = Modifier
-                .width(580.dp)
-                .wrapContentHeight()
+            modifier = Modifier.width(600.dp).wrapContentHeight()
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                // Header
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = if (isEdit) Icons.Default.Edit else Icons.Default.Add,
-                        contentDescription = null,
-                        tint = MaterialTheme.colors.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
+            Column(modifier = Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = MaterialTheme.colors.primary, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = if (isEdit) "Modifica Dispositivo Rilevazione Incendi" else "Aggiungi Dispositivo a Loop (RI)",
+                        text = when (dispositivoIniziale) {
+                            is DispositivoRilevazione.ComponenteComune -> "Modifica Componente Comune"
+                            is DispositivoRilevazione.RivelatoreLoop -> "Modifica Rivelatore (Loop)"
+                            is DispositivoRilevazione.ModuloLoop -> "Modifica Modulo (Loop)"
+                        },
                         style = MaterialTheme.typography.h6,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
-                Text(
-                    text = "Configura il componente di rivelazione fumo/calore o modulo asservito (UNI 9795 / UNI 11224)",
-                    style = MaterialTheme.typography.caption,
-                    color = Color.Gray,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
-                )
+                Spacer(Modifier.height(16.dp))
 
-                // 1. Selezione LOOP (1..4)
-                Text("Loop Centrale:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    (1..4).forEach { loopNum ->
-                        val isSelected = selectedLoop == loopNum
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSelected) MaterialTheme.colors.primary else MaterialTheme.colors.surface,
-                            border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colors.primary else Color.LightGray),
-                            elevation = if (isSelected) 2.dp else 0.dp,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { selectedLoop = loopNum }
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
-                                Text(
-                                    text = "LOOP $loopNum",
-                                    color = if (isSelected) Color.White else Color.Black,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 12.sp
+                when (dispositivoIniziale) {
+                    is DispositivoRilevazione.ComponenteComune -> {
+                        Text("Tipologia Componente Comune:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Spacer(Modifier.height(6.dp))
+                        EnumDropdownSelector(
+                            selectedLabel = tipoComune.label,
+                            options = TipoComponenteComuneAntincendio.values().toList(),
+                            optionLabel = { it.label },
+                            onSelected = { tipoComune = it }
+                        )
+                        if (tipoComune == TipoComponenteComuneAntincendio.ALTRO) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = tipoCustomComune,
+                                onValueChange = { tipoCustomComune = it },
+                                label = { Text("Specifica Tipologia") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = indirizzoComune,
+                            onValueChange = { indirizzoComune = it; validationError = null },
+                            label = { Text("Indirizzo Specifico *") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
+
+                    is DispositivoRilevazione.RivelatoreLoop, is DispositivoRilevazione.ModuloLoop -> {
+                        Text("Loop Centrale (1..8):", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            (1..4).forEach { loopNum ->
+                                SectionSelectorChip(
+                                    label = "LOOP $loopNum",
+                                    selected = selectedLoop == loopNum,
+                                    onClick = { selectedLoop = loopNum },
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
-                    }
-                }
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            (5..8).forEach { loopNum ->
+                                SectionSelectorChip(
+                                    label = "LOOP $loopNum",
+                                    selected = selectedLoop == loopNum,
+                                    onClick = { selectedLoop = loopNum },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
 
-                Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(14.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedTextField(
+                                value = numeroIndirizzoLoop,
+                                onValueChange = { v ->
+                                    numeroIndirizzoLoop = v.filter { it.isDigit() }
+                                    validationError = null
+                                },
+                                label = { Text("Indirizzo (1..150) *") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                            Column(modifier = Modifier.weight(1.4f)) {
+                                Text("Tipologia:", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Spacer(Modifier.height(6.dp))
+                                if (dispositivoIniziale is DispositivoRilevazione.RivelatoreLoop) {
+                                    EnumDropdownSelector(
+                                        selectedLabel = tipoRivelatore.label,
+                                        options = TipoRivelatore.values().toList(),
+                                        optionLabel = { it.label },
+                                        onSelected = { tipoRivelatore = it }
+                                    )
+                                } else {
+                                    EnumDropdownSelector(
+                                        selectedLabel = tipoModulo.label,
+                                        options = TipoModuloAntincendio.values().toList(),
+                                        optionLabel = { it.label },
+                                        onSelected = { tipoModulo = it }
+                                    )
+                                }
+                            }
+                        }
 
-                // 2. Indirizzo & Tipo
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = indirizzo,
-                        onValueChange = {
-                            indirizzo = it
-                            validationError = null
-                        },
-                        label = { Text("Indirizzo Componente *") },
-                        placeholder = { Text("es. 1 o RIV.L1.1") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-
-                    OutlinedTextField(
-                        value = tipo,
-                        onValueChange = {
-                            tipo = it
-                            validationError = null
-                        },
-                        label = { Text("Tipo Sensore / Modulo *") },
-                        placeholder = { Text("es. FUMO, TERMO") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-                }
-
-                // Suggerimenti rapidi Tipo
-                Row(
-                    modifier = Modifier.padding(top = 6.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TIPI_DISPOSITIVO_SUGGERITI.take(5).forEach { tip ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (tipo.equals(tip, ignoreCase = true)) MaterialTheme.colors.primary.copy(alpha = 0.15f) else Color(0xFFF1F5F9),
-                            modifier = Modifier.clickable { tipo = tip }
-                        ) {
-                            Text(
-                                text = tip,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (tipo.equals(tip, ignoreCase = true)) MaterialTheme.colors.primary else Color.DarkGray,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        if (dispositivoIniziale is DispositivoRilevazione.ModuloLoop && tipoModulo == TipoModuloAntincendio.ALTRO) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = tipoCustomModulo,
+                                onValueChange = { tipoCustomModulo = it },
+                                label = { Text("Modello / Sigla Modulo Custom") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
                             )
                         }
                     }
                 }
 
                 Spacer(Modifier.height(14.dp))
-
-                // 3. Descrizione / Ubicazione
                 OutlinedTextField(
                     value = descrizione,
-                    onValueChange = {
-                        descrizione = it
-                        validationError = null
-                    },
+                    onValueChange = { descrizione = it; validationError = null },
                     label = { Text("Descrizione / Ubicazione Locale *") },
-                    placeholder = { Text("es. SOTTOCENTRALE TERMICA, LOCALE QUADRO ELETTRICO") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
 
                 Spacer(Modifier.height(14.dp))
-
-                // 4. Installazione & Zona
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = installazione,
                         onValueChange = { installazione = it },
                         label = { Text("Installazione") },
-                        placeholder = { Text("es. CONTROSOFFITTO, A VISTA") },
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
-
                     OutlinedTextField(
                         value = zona,
                         onValueChange = { zona = it },
                         label = { Text("Zona / Piano") },
-                        placeholder = { Text("es. PINT, ZONA 1") },
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
                 }
 
-                // Suggerimenti rapidi Installazione
-                Row(
-                    modifier = Modifier.padding(top = 6.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                Row(modifier = Modifier.padding(top = 6.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     INSTALLAZIONI_SUGGERITE.forEach { inst ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -235,35 +252,25 @@ fun AggiungiDispositivoDialog(
                 }
 
                 Spacer(Modifier.height(14.dp))
-
-                // 5. Data Installazione / Revisione & Note
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ItalianDateInputField(
                         value = dataInstallazione,
-                        onValueChange = {
-                            dataInstallazione = it
-                            if (validationError != null && validationError!!.contains("data", ignoreCase = true)) {
-                                validationError = null
-                            }
-                        },
+                        onValueChange = { dataInstallazione = it },
                         label = "Data Inst. / Sostituzione",
                         placeholder = "es. 15/10/2024",
                         modifier = Modifier.weight(1f),
                         isRequired = false,
                         isError = validationError != null && dataInstallazione.isNotBlank() && !DateValidationUtils.isValidItalianDate(dataInstallazione)
                     )
-
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
                         label = { Text("Note di verifica") },
-                        placeholder = { Text("Note opzionali") },
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
                 }
 
-                // Errore validazione
                 if (validationError != null) {
                     Text(
                         text = validationError!!,
@@ -273,55 +280,95 @@ fun AggiungiDispositivoDialog(
                     )
                 }
 
-                Spacer(Modifier.height(24.dp))
-
-                // Bottoni Azione
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Spacer(Modifier.height(20.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Annulla")
                     }
-
-                    Spacer(Modifier.width(12.dp))
-
+                    Spacer(Modifier.width(10.dp))
                     Button(
                         onClick = {
-                            if (indirizzo.isBlank()) {
-                                validationError = "L'indirizzo del componente è obbligatorio (es. 1 o RIV.L1.1)"
-                                return@Button
-                            }
-                            if (tipo.isBlank()) {
-                                validationError = "Il tipo di componente è obbligatorio (es. FUMO, TERMO)"
-                                return@Button
-                            }
                             if (descrizione.isBlank()) {
-                                validationError = "La descrizione/ubicazione è obbligatoria (es. LOCALE QUADRO)"
+                                validationError = "La descrizione/ubicazione è obbligatoria."
                                 return@Button
                             }
                             if (dataInstallazione.isNotBlank() && !DateValidationUtils.isValidItalianDate(dataInstallazione)) {
-                                validationError = "Inserisci una data valida nel formato GG/MM/AAAA (es. 15/10/2024)"
+                                validationError = "Inserisci una data valida (GG/MM/AAAA)."
                                 return@Button
                             }
 
-                            val cleanIndirizzo = indirizzo.trim()
-                            val disp = DispositivoRilevazione(
-                                id = dispositivoIniziale?.id ?: UUID.randomUUID().toString(),
-                                loop = selectedLoop,
-                                indirizzo = cleanIndirizzo,
-                                tipo = tipo.trim().uppercase(),
-                                installazione = installazione.trim().ifBlank { null }?.uppercase(),
-                                descrizione = descrizione.trim().uppercase(),
-                                zona = zona.trim().ifBlank { null }?.uppercase(),
-                                dataInstallazione = dataInstallazione.trim().ifBlank { null },
-                                note = note.trim().ifBlank { null }
-                            )
+                            val result: DispositivoRilevazione = when (dispositivoIniziale) {
+                                is DispositivoRilevazione.ComponenteComune -> {
+                                    if (indirizzoComune.isBlank()) {
+                                        validationError = "L'indirizzo del componente comune è obbligatorio."
+                                        return@Button
+                                    }
+                                    dispositivoIniziale.copy(
+                                        tipo = tipoComune,
+                                        tipoCustom = tipoCustomComune.trim().ifBlank { null },
+                                        indirizzo = indirizzoComune.trim().uppercase(),
+                                        descrizione = descrizione.trim().uppercase(),
+                                        installazione = installazione.trim().ifBlank { null }?.uppercase(),
+                                        zona = zona.trim().ifBlank { null }?.uppercase(),
+                                        dataInstallazione = dataInstallazione.trim().ifBlank { null },
+                                        note = note.trim().ifBlank { null }
+                                    )
+                                }
 
-                            onConfirm(disp)
+                                is DispositivoRilevazione.RivelatoreLoop -> {
+                                    val num = numeroIndirizzoLoop.toIntOrNull()
+                                    if (num == null || num !in 1..150) {
+                                        validationError = "L'indirizzo del rivelatore deve essere compreso tra 1 e 150."
+                                        return@Button
+                                    }
+                                    val dup = dispositiviEsistenti
+                                        .filterIsInstance<DispositivoRilevazione.RivelatoreLoop>()
+                                        .any { it.id != dispositivoIniziale.id && it.loop == selectedLoop && it.numeroIndirizzo == num }
+                                    if (dup) {
+                                        validationError = "Esiste già un rivelatore con indirizzo $num nel Loop $selectedLoop."
+                                        return@Button
+                                    }
+                                    dispositivoIniziale.copy(
+                                        loop = selectedLoop,
+                                        numeroIndirizzo = num,
+                                        tipo = tipoRivelatore,
+                                        descrizione = descrizione.trim().uppercase(),
+                                        installazione = installazione.trim().ifBlank { null }?.uppercase(),
+                                        zona = zona.trim().ifBlank { null }?.uppercase(),
+                                        dataInstallazione = dataInstallazione.trim().ifBlank { null },
+                                        note = note.trim().ifBlank { null }
+                                    )
+                                }
+
+                                is DispositivoRilevazione.ModuloLoop -> {
+                                    val num = numeroIndirizzoLoop.toIntOrNull()
+                                    if (num == null || num !in 1..150) {
+                                        validationError = "L'indirizzo del modulo deve essere compreso tra 1 e 150."
+                                        return@Button
+                                    }
+                                    val dup = dispositiviEsistenti
+                                        .filterIsInstance<DispositivoRilevazione.ModuloLoop>()
+                                        .any { it.id != dispositivoIniziale.id && it.loop == selectedLoop && it.numeroIndirizzo == num }
+                                    if (dup) {
+                                        validationError = "Esiste già un modulo con indirizzo $num nel Loop $selectedLoop."
+                                        return@Button
+                                    }
+                                    dispositivoIniziale.copy(
+                                        loop = selectedLoop,
+                                        numeroIndirizzo = num,
+                                        tipo = tipoModulo,
+                                        tipoCustom = tipoCustomModulo.trim().ifBlank { null },
+                                        descrizione = descrizione.trim().uppercase(),
+                                        installazione = installazione.trim().ifBlank { null }?.uppercase(),
+                                        zona = zona.trim().ifBlank { null }?.uppercase(),
+                                        dataInstallazione = dataInstallazione.trim().ifBlank { null },
+                                        note = note.trim().ifBlank { null }
+                                    )
+                                }
+                            }
+                            onConfirm(result)
                         },
                         colors = ButtonDefaults.buttonColors(
                             backgroundColor = MaterialTheme.colors.primary,
@@ -330,8 +377,41 @@ fun AggiungiDispositivoDialog(
                     ) {
                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isEdit) "Salva Modifiche" else "Aggiungi al Loop")
+                        Text("Salva Modifiche")
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> EnumDropdownSelector(
+    selectedLabel: String,
+    options: List<T>,
+    optionLabel: (T) -> String,
+    onSelected: (T) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(selectedLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF0F172A))
+                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color(0xFF64748B))
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { opt ->
+                DropdownMenuItem(onClick = { onSelected(opt); expanded = false }) {
+                    Text(optionLabel(opt), fontSize = 13.sp)
                 }
             }
         }

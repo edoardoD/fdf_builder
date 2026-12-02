@@ -1,0 +1,106 @@
+package manutenzioni.app.ui.features.operativita.editor.sections
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Surface
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import manutenzioni.app.ui.components.SiglaCloneHelper
+import manutenzioni.app.ui.components.TechnicalAttachmentSection
+import manutenzioni.domain.model.ImpiantoEmergenza
+import manutenzioni.domain.model.LampadaEmergenza
+import java.util.UUID
+
+@Composable
+fun EmergenzaEditorSection(
+    currentEmergenza: ImpiantoEmergenza,
+    lampade: List<LampadaEmergenza>,
+    onLampadeChange: (List<LampadaEmergenza>) -> Unit,
+    codIntervento: String,
+    onOpenGrid: () -> Unit,
+    onEditLampada: (LampadaEmergenza) -> Unit,
+    onPersistImmediate: ((ImpiantoEmergenza, String) -> Unit)? = null,
+    onExportStandalonePdf: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val isSicurezza = codIntervento.equals("IS", ignoreCase = true)
+    val attachmentTitle = if (isSicurezza) {
+        "Registro Lampade di Sicurezza (UNI 11222)"
+    } else {
+        "Registro Lampade di Emergenza (UNI 11222)"
+    }
+
+    TechnicalAttachmentSection(
+        title = attachmentTitle,
+        subtitle = "Apparecchi di illuminazione installati per verifiche e prove di autonomia (Foglio 2)",
+        items = lampade,
+        itemTitle = { lampada ->
+            listOfNotNull(lampada.produttore, lampada.modello).joinToString(" ").ifBlank { lampada.sigla }
+        },
+        itemSubtitle = { lampada ->
+            if (!lampada.posizione.isNullOrBlank()) "📍 ${lampada.posizione}" else ""
+        },
+        badgeText = { lampada ->
+            lampada.sigla.ifBlank { "—" }
+        },
+        extraBadges = { lampada ->
+            Surface(
+                color = Color(0xFFE8F5E9),
+                shape = RoundedCornerShape(3.dp)
+            ) {
+                Text(
+                    text = "⏱ ${lampada.autonomia}",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF2E7D32),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+            if (!lampada.dataUltimoCambioBatteria.isNullOrBlank()) {
+                Surface(
+                    color = Color(0xFFFFF3E0),
+                    shape = RoundedCornerShape(3.dp)
+                ) {
+                    Text(
+                        text = "🔋 ${lampada.dataUltimoCambioBatteria}",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFE65100),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+            }
+        },
+        onOpenGrid = onOpenGrid,
+        onEditItem = onEditLampada,
+        onCloneItem = { lampada ->
+            val nextSigla = SiglaCloneHelper.findNextSiglaForClone(
+                baseSigla = lampada.sigla,
+                existingSigle = lampade.map { it.sigla },
+                defaultPrefix = codIntervento
+            )
+            val duplicata = lampada.copy(
+                id = UUID.randomUUID().toString(),
+                sigla = nextSigla
+            )
+            val nuovaLista = lampade + duplicata
+            onLampadeChange(nuovaLista)
+            onPersistImmediate?.invoke(
+                currentEmergenza.copy(listaLampade = nuovaLista),
+                "✓ Lampada '${duplicata.sigla.ifBlank { duplicata.modello }}' aggiunta all'impianto di emergenza"
+            )
+        },
+        onDeleteItem = { lampada ->
+            onLampadeChange(lampade - lampada)
+        },
+        onExportStandalonePdf = onExportStandalonePdf,
+        gridButtonLabel = "Gestisci Lampade",
+        emptyMessage = "Nessuna lampada registrata. Clicca 'Gestisci Lampade' per aprire la tabella.",
+        modifier = modifier
+    )
+}

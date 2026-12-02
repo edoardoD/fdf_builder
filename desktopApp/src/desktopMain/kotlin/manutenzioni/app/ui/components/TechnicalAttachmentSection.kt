@@ -1,13 +1,11 @@
 package manutenzioni.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.runtime.Composable
@@ -35,13 +33,13 @@ fun <T> TechnicalAttachmentSection(
     modifier: Modifier = Modifier,
     extraBadges: @Composable RowScope.(T) -> Unit = {},
     customActions: @Composable RowScope.(T) -> Unit = {},
-    onAddItem: () -> Unit,
+    onOpenGrid: () -> Unit,
     onEditItem: (T) -> Unit,
     onCloneItem: ((T) -> Unit)? = null,
+    canCloneItem: (T) -> Boolean = { true },
     onDeleteItem: (T) -> Unit,
-    onClearAll: (() -> Unit)? = null,
     onExportStandalonePdf: (() -> Unit)? = null,
-    addButtonLabel: String = "Aggiungi",
+    gridButtonLabel: String = "Gestisci in Tabella",
     emptyMessage: String = "Nessun elemento registrato."
 ) {
     Card(
@@ -115,23 +113,9 @@ fun <T> TechnicalAttachmentSection(
                         }
                     }
 
-                    // Pulsante Svuota Lista
-                    if (onClearAll != null && items.isNotEmpty()) {
-                        TextButton(
-                            onClick = onClearAll,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "Svuota (${items.size})",
-                                color = Color(0xFFDC2626),
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-
-                    // Pulsante Aggiungi
+                    // Unico pulsante header: apre la tabella pre-caricata per gestione massiva (aggiunta, modifica, pulizia)
                     Button(
-                        onClick = onAddItem,
+                        onClick = onOpenGrid,
                         colors = ButtonDefaults.buttonColors(
                             backgroundColor = MaterialTheme.colors.primary,
                             contentColor = Color.White
@@ -140,13 +124,13 @@ fun <T> TechnicalAttachmentSection(
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Add,
+                            imageVector = Icons.Default.Edit,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = addButtonLabel,
+                            text = gridButtonLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -171,23 +155,21 @@ fun <T> TechnicalAttachmentSection(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items.forEach { item ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onEditItem(item) },
+                        val badge = badgeText(item)
+                        val titleText = itemTitle(item)
+                        val subtitleText = itemSubtitle(item)
+                        ItemListCard(
+                            title = titleText,
+                            titleStyle = LocalTextStyle.current.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                            titleColor = Color(0xFF0F172A),
                             backgroundColor = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Badge Sigla / Identificatore Principale
-                                val badge = badgeText(item)
-                                if (badge.isNotBlank()) {
+                            cornerRadius = 6.dp,
+                            contentPadding = PaddingValues(10.dp),
+                            actionButtonSize = 28.dp,
+                            actionIconSize = 16.dp,
+                            onClick = { onEditItem(item) },
+                            leadingContent = if (badge.isNotBlank()) {
+                                {
                                     Surface(
                                         color = MaterialTheme.colors.primary.copy(alpha = 0.12f),
                                         shape = RoundedCornerShape(4.dp)
@@ -200,61 +182,29 @@ fun <T> TechnicalAttachmentSection(
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
-                                    Spacer(Modifier.width(10.dp))
                                 }
-
-                                // Contenuto Principale: Titolo, Dettagli e Badge Ausiliari
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        val titleText = itemTitle(item)
-                                        if (titleText.isNotBlank()) {
-                                            Text(
-                                                text = titleText,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp,
-                                                color = Color(0xFF0F172A)
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                        }
-                                        val subtitleText = itemSubtitle(item)
-                                        if (subtitleText.isNotBlank()) {
-                                            Text(
-                                                text = subtitleText,
-                                                fontSize = 12.sp,
-                                                color = Color(0xFF334155)
-                                            )
-                                        }
-                                    }
-
-                                    // Badge e Metadati Secondari
-                                    Row(
-                                        modifier = Modifier.padding(top = 2.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        extraBadges(item)
-                                    }
-                                }
-
-                                // Slot per Azioni Custom (es. Menu Sostituzione Marca ETIM)
-                                customActions(item)
-
-                                // Azione: Modifica (Matita)
-                                IconButton(
-                                    onClick = { onEditItem(item) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = "Modifica",
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colors.primary
+                            } else null,
+                            titleBadges = if (subtitleText.isNotBlank()) {
+                                {
+                                    Text(
+                                        text = subtitleText,
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF334155)
                                     )
                                 }
-
-                                // Azione: Clona Rapido (Duplica)
-                                if (onCloneItem != null) {
-                                    Spacer(Modifier.width(2.dp))
+                            } else null,
+                            subtitleContent = {
+                                Row(
+                                    modifier = Modifier.padding(top = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    extraBadges(item)
+                                }
+                            },
+                            trailingContent = {
+                                customActions(item)
+                                if (onCloneItem != null && canCloneItem(item)) {
                                     IconButton(
                                         onClick = { onCloneItem(item) },
                                         modifier = Modifier.size(28.dp)
@@ -267,22 +217,11 @@ fun <T> TechnicalAttachmentSection(
                                         )
                                     }
                                 }
-
-                                // Azione: Elimina (Cestino)
-                                Spacer(Modifier.width(2.dp))
-                                IconButton(
-                                    onClick = { onDeleteItem(item) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Rimuovi",
-                                        modifier = Modifier.size(16.dp),
-                                        tint = Color(0xFFDC2626)
-                                    )
-                                }
-                            }
-                        }
+                            },
+                            onEdit = { onEditItem(item) },
+                            onDelete = { onDeleteItem(item) },
+                            deleteContentDescription = "Rimuovi"
+                        )
                     }
                 }
             }

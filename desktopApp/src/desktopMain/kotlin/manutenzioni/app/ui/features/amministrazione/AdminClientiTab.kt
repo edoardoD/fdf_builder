@@ -1,24 +1,19 @@
 package manutenzioni.app.ui.features.amministrazione
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.util.UUID
+import manutenzioni.app.ui.components.ConfirmDeleteEntityDialog
+import manutenzioni.app.ui.components.ItemListCard
 import manutenzioni.domain.model.Cliente
-import manutenzioni.app.ui.theme.SlateBorder
 
 @Composable
 fun AdminClientiTab(
@@ -58,30 +53,14 @@ fun AdminClientiTab(
     }
 
     if (showDeleteConfirmDialog && clienteInEliminazione != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text("Elimina Cliente") },
-            text = {
-                Text(
-                    "Sei sicuro di voler eliminare il cliente '${clienteInEliminazione!!.nome}'?\n\n" +
-                    "Questa operazione eliminerà definitivamente a cascata tutti i suoi cantieri e impianti associati. L'azione non è reversibile."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteCliente(clienteInEliminazione!!.id)
-                        showDeleteConfirmDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(backgroundColor = MaterialTheme.colors.error, contentColor = MaterialTheme.colors.onError)
-                ) {
-                    Text("Elimina")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text("Annulla")
-                }
+        ConfirmDeleteEntityDialog(
+            title = "Elimina Cliente",
+            message = "Sei sicuro di voler eliminare il cliente '${clienteInEliminazione!!.nome}'?\n\n" +
+                "Questa operazione eliminerà definitivamente a cascata tutti i suoi cantieri e impianti associati. L'azione non è reversibile.",
+            onDismiss = { showDeleteConfirmDialog = false },
+            onConfirm = {
+                onDeleteCliente(clienteInEliminazione!!.id)
+                showDeleteConfirmDialog = false
             }
         )
     }
@@ -106,48 +85,20 @@ fun AdminClientiTab(
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                items(clienti) { cliente ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        elevation = 0.dp,
-                        border = BorderStroke(1.dp, SlateBorder),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(cliente.nome, style = MaterialTheme.typography.body1, fontWeight = FontWeight.SemiBold)
-                                val dettagli = listOfNotNull(
-                                    cliente.indirizzo?.let { "📍 $it" },
-                                    cliente.partitaIva?.let { "P.IVA $it" }
-                                )
-                                if (dettagli.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        dettagli.joinToString("   ·   "),
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colors.secondary
-                                    )
-                                }
-                            }
-                            Row {
-                                IconButton(onClick = {
-                                    clienteInModifica = cliente
-                                }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Modifica", tint = MaterialTheme.colors.primary)
-                                }
-                                IconButton(onClick = {
-                                    clienteInEliminazione = cliente
-                                    showDeleteConfirmDialog = true
-                                }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Elimina", tint = MaterialTheme.colors.error)
-                                }
-                            }
+                items(clienti, key = { it.id }) { cliente ->
+                    val dettagli = listOfNotNull(
+                        cliente.indirizzo?.let { "📍 $it" },
+                        cliente.partitaIva?.let { "P.IVA $it" }
+                    ).joinToString("   ·   ").ifBlank { null }
+                    ItemListCard(
+                        title = cliente.nome,
+                        subtitle = dettagli,
+                        onEdit = { clienteInModifica = cliente },
+                        onDelete = {
+                            clienteInEliminazione = cliente
+                            showDeleteConfirmDialog = true
                         }
-                    }
+                    )
                 }
             }
         }

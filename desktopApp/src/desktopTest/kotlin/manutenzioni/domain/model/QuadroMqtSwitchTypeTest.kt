@@ -119,10 +119,12 @@ class QuadroMqtSwitchTypeTest {
 
         val filtrate1A = FrequencyFilter.filterByFrequenza(qmt.listaAttivita, Periodo(TipoPeriodo.A, 1))
         val html = htmlService.buildHtml(
-            impianto = qmt,
-            attivitaFiltrate = filtrate1A,
-            frequenza = Periodo(TipoPeriodo.A, 1),
-            clienteNome = "Industrie Meccaniche Spa"
+            manutenzioni.domain.service.HtmlRenderContext(
+                impianto = qmt,
+                attivita = filtrate1A,
+                frequenza = Periodo(TipoPeriodo.A, 1),
+                clienteNome = "Industrie Meccaniche Spa"
+            )
         )
 
         // Verifica che nel PDF HTML compaia la colonna Impianto/Zona con "ISV"
@@ -141,7 +143,7 @@ class QuadroMqtSwitchTypeTest {
             listaAttivita = attivitaQmt21
         )
 
-        val normalized = standard.normalizeType()
+        val normalized = manutenzioni.domain.service.DefaultImpiantoFactory.shared.normalize(standard)
         assertTrue(normalized is QuadroMQT)
         assertEquals("test-qmt-id", normalized.id)
         assertEquals("QMT", normalized.codIntervento)

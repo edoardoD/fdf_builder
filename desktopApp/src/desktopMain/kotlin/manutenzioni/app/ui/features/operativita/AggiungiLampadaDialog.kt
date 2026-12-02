@@ -27,6 +27,10 @@ import manutenzioni.domain.model.ImpiantoEmergenza
 import manutenzioni.domain.model.LampadaEmergenza
 import manutenzioni.domain.service.DateValidationUtils
 import manutenzioni.app.ui.components.ItalianDateInputField
+import manutenzioni.app.ui.components.SiglaCloneHelper
+import manutenzioni.app.ui.components.spreadsheet.SpreadsheetColumn
+import manutenzioni.app.ui.components.spreadsheet.SpreadsheetTableSpec
+import manutenzioni.app.ui.components.spreadsheet.StatefulSpreadsheetDialog
 import java.util.UUID
 
 private val BRAND_SUGGESTIONS_EMERGENZA = listOf("Beghelli", "Schneider", "Lovato", "ABB", "Legrand", "CAME", "Linergy")
@@ -508,6 +512,215 @@ fun AggiungiLampadaDialog(
             }
         },
         modifier = Modifier.fillMaxWidth(0.85f)
+    )
+}
+
+data class LampadaDraft(
+    val id: String = UUID.randomUUID().toString(),
+    val sigla: String = "",
+    val produttore: String = "Beghelli",
+    val modello: String = "",
+    val autonomia: String = "1h",
+    val posizione: String = "",
+    val dataUltimoCambioBatteria: String = "",
+    val note: String = ""
+)
+
+private val AUTONOMIA_GRID_OPTIONS = listOf("1h", "1.5h", "2h", "3h", "4h", "8h")
+
+fun buildLampadaTableSpec(
+    defaultPrefix: String = "EM",
+    impiantoTitolo: String = "Registro Lampade di Emergenza (UNI 11222)",
+    allowEmptyConfirm: Boolean = true
+): SpreadsheetTableSpec<LampadaEmergenza, LampadaDraft> {
+    val cleanPrefix = defaultPrefix.trim().ifBlank { "EM" }.uppercase()
+
+    return SpreadsheetTableSpec(
+        title = "MODIFICA MASSIVA — ${impiantoTitolo.uppercase()}",
+        subtitle = "Modifica tabellare rapida con 1 click per apparecchi di illuminazione, autonomie, ubicazioni e batterie (Foglio 2)",
+        confirmLabel = { count -> "Salva Modifiche ($count)" },
+        allowEmptyConfirm = allowEmptyConfirm,
+        rowKey = { _, row -> row.id },
+        toDraft = { _, lampada ->
+            val currentAutonomia = lampada.autonomia.trim().ifBlank { "1h" }
+            LampadaDraft(
+                id = lampada.id,
+                sigla = lampada.sigla,
+                produttore = lampada.produttore.orEmpty(),
+                modello = lampada.modello,
+                autonomia = currentAutonomia,
+                posizione = lampada.posizione.orEmpty(),
+                dataUltimoCambioBatteria = lampada.dataUltimoCambioBatteria.orEmpty(),
+                note = lampada.note.orEmpty()
+            )
+        },
+        isDraftBlank = { row ->
+            row.modello.isBlank() &&
+                row.posizione.isBlank() &&
+                row.dataUltimoCambioBatteria.isBlank() &&
+                row.note.isBlank()
+        },
+        fromDraft = { row ->
+            if (row.sigla.isBlank() || row.modello.isBlank()) {
+                null
+            } else {
+                LampadaEmergenza(
+                    id = row.id,
+                    sigla = row.sigla.trim(),
+                    modello = row.modello.trim(),
+                    produttore = row.produttore.trim().ifBlank { null },
+                    autonomia = row.autonomia.trim().ifBlank { "1h" },
+                    posizione = row.posizione.trim().ifBlank { null },
+                    dataUltimoCambioBatteria = row.dataUltimoCambioBatteria.trim().ifBlank { null },
+                    note = row.note.trim().ifBlank { null }
+                )
+            }
+        },
+        createEmptyDraft = { currentRows ->
+            val lastSigla = currentRows.lastOrNull { it.sigla.isNotBlank() }?.sigla
+            val nextSigla = if (lastSigla != null) {
+                SiglaCloneHelper.findNextSiglaForClone(
+                    baseSigla = lastSigla,
+                    existingSigle = currentRows.map { it.sigla },
+                    defaultPrefix = cleanPrefix
+                )
+            } else {
+                "$cleanPrefix-01"
+            }
+            LampadaDraft(
+                sigla = nextSigla,
+                produttore = currentRows.lastOrNull()?.produttore?.ifBlank { "Beghelli" } ?: "Beghelli",
+                autonomia = currentRows.lastOrNull()?.autonomia?.ifBlank { "1h" } ?: "1h"
+            )
+        },
+        duplicateDraft = { source, currentRows ->
+            val nextSigla = SiglaCloneHelper.findNextSiglaForClone(
+                baseSigla = source.sigla.ifBlank { "$cleanPrefix-01" },
+                existingSigle = currentRows.map { it.sigla },
+                defaultPrefix = cleanPrefix
+            )
+            source.copy(
+                id = UUID.randomUUID().toString(),
+                sigla = nextSigla
+            )
+        },
+        columns = { _ ->
+            listOf(
+                SpreadsheetColumn.Text(
+                    header = "Sigla *",
+                    weight = 0.12f,
+                    placeholder = "$cleanPrefix-01",
+                    uppercase = true,
+                    getter = { it.sigla },
+                    setter = { row, v -> row.copy(sigla = v) },
+                    isError = { it.sigla.isBlank() && it.modello.isNotBlank() }
+                ),
+                SpreadsheetColumn.Text(
+                    header = "Produttore",
+                    weight = 0.14f,
+                    placeholder = "Beghelli",
+                    getter = { it.produttore },
+                    setter = { row, v -> row.copy(produttore = v) }
+                ),
+                SpreadsheetColumn.Text(
+                    header = "Modello *",
+                    weight = 0.22f,
+                    placeholder = "es. Formula 65 LED",
+                    getter = { it.modello },
+                    setter = { row, v -> row.copy(modello = v) },
+                    isError = {
+                        it.modello.isBlank() &&
+                            (it.posizione.isNotBlank() || it.dataUltimoCambioBatteria.isNotBlank() || it.note.isNotBlank())
+                    }
+                ),
+                SpreadsheetColumn.Dropdown(
+                    header = "Autonomia",
+                    weight = 0.10f,
+                    options = AUTONOMIA_GRID_OPTIONS,
+                    optionLabel = { it },
+                    getter = { row ->
+                        val curr = row.autonomia.ifBlank { "1h" }
+                        if (curr in AUTONOMIA_GRID_OPTIONS) curr else AUTONOMIA_GRID_OPTIONS.first()
+                    },
+                    setter = { row, opt -> row.copy(autonomia = opt) }
+                ),
+                SpreadsheetColumn.Text(
+                    header = "Posizione / Ubicazione",
+                    weight = 0.20f,
+                    placeholder = "es. Corridoio P1 / Uscita Nord",
+                    getter = { it.posizione },
+                    setter = { row, v -> row.copy(posizione = v) }
+                ),
+                SpreadsheetColumn.Text(
+                    header = "Cambio Batteria",
+                    weight = 0.11f,
+                    placeholder = "gg/mm/aaaa",
+                    getter = { it.dataUltimoCambioBatteria },
+                    setter = { row, v -> row.copy(dataUltimoCambioBatteria = v) },
+                    isError = {
+                        it.dataUltimoCambioBatteria.isNotBlank() &&
+                            !DateValidationUtils.isValidItalianDate(it.dataUltimoCambioBatteria)
+                    }
+                ),
+                SpreadsheetColumn.Text(
+                    header = "Note",
+                    weight = 0.11f,
+                    placeholder = "Opzionale",
+                    getter = { it.note },
+                    setter = { row, v -> row.copy(note = v) }
+                )
+            )
+        },
+        validate = { rows ->
+            var errorMsg: String? = null
+            for ((idx, row) in rows.withIndex()) {
+                val isBlank = row.modello.isBlank() &&
+                    row.posizione.isBlank() &&
+                    row.dataUltimoCambioBatteria.isBlank() &&
+                    row.note.isBlank()
+                if (isBlank) continue
+                if (row.sigla.isBlank() || row.modello.isBlank()) {
+                    errorMsg = "Riga ${idx + 1}: Sigla e Modello sono obbligatori."
+                    break
+                }
+                if (row.dataUltimoCambioBatteria.isNotBlank() &&
+                    !DateValidationUtils.isValidItalianDate(row.dataUltimoCambioBatteria)
+                ) {
+                    errorMsg = "Riga ${idx + 1} (${row.sigla}): Data cambio batteria non valida (formato gg/mm/aaaa)."
+                    break
+                }
+            }
+            errorMsg
+        }
+    )
+}
+
+@Composable
+fun MassiveLampadaSpreadsheetDialog(
+    impianto: ImpiantoEmergenza,
+    lampadeEsistenti: List<LampadaEmergenza> = impianto.listaLampade,
+    onDismiss: () -> Unit,
+    onConfirm: (List<LampadaEmergenza>) -> Unit
+) {
+    val isSicurezza = impianto.codIntervento.equals("IS", ignoreCase = true)
+    val titolo = if (isSicurezza) {
+        "Registro Lampade di Sicurezza (UNI 11222)"
+    } else {
+        "Registro Lampade di Emergenza (UNI 11222)"
+    }
+    val spec = remember(impianto.codIntervento, titolo) {
+        buildLampadaTableSpec(
+            defaultPrefix = impianto.codIntervento.ifBlank { "EM" },
+            impiantoTitolo = titolo,
+            allowEmptyConfirm = true
+        )
+    }
+
+    StatefulSpreadsheetDialog(
+        initialItems = lampadeEsistenti,
+        spec = spec,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm
     )
 }
 

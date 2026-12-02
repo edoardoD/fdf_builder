@@ -10,8 +10,8 @@ import manutenzioni.domain.ManutenzioneRepository
 import manutenzioni.domain.model.Cantiere
 import manutenzioni.domain.model.Cliente
 import manutenzioni.domain.model.Impianto
-import manutenzioni.domain.model.normalizeType
 import manutenzioni.domain.model.normalizeDates
+import manutenzioni.domain.service.DefaultImpiantoFactory
 
 import manutenzioni.domain.model.QuadroMQT
 import manutenzioni.domain.model.RilevazioneAntincendio
@@ -42,7 +42,7 @@ class MongoManutenzioneRepository(
     }
 
     override suspend fun caricaImpianti(): List<Impianto> {
-        return impiantiCollection.find().toList().map { it.normalizeType() }
+        return impiantiCollection.find().toList().map { DefaultImpiantoFactory.shared.normalize(it) }
     }
 
     override suspend fun eliminaImpianto(id: String) {
@@ -50,33 +50,22 @@ class MongoManutenzioneRepository(
     }
 
     override suspend fun getImpianto(codIntervento: String): Impianto? {
-        return impiantiCollection.find(eq("codIntervento", codIntervento)).firstOrNull()?.normalizeType()
+        return impiantiCollection.find(eq("codIntervento", codIntervento)).firstOrNull()?.let {
+            DefaultImpiantoFactory.shared.normalize(it)
+        }
     }
 
     override suspend fun aggiornaImpiantiGlobalmente(impiantoTemplate: Impianto) {
         // Update all impianti with the same codIntervento
-        val impianti = impiantiCollection.find(eq("codIntervento", impiantoTemplate.codIntervento)).toList().map { it.normalizeType() }
+        val impianti = impiantiCollection.find(eq("codIntervento", impiantoTemplate.codIntervento)).toList().map {
+            DefaultImpiantoFactory.shared.normalize(it)
+        }
         var hasGlobal = false
         for (imp in impianti) {
             if (imp.cantiereId == null) {
                 hasGlobal = true
             }
-            val baseUpdated = imp.copyWithBasicParams(
-                nomeCompleto = impiantoTemplate.nomeCompleto,
-                premessa = impiantoTemplate.premessa,
-                listaAttivita = impiantoTemplate.listaAttivita,
-                listaNormative = impiantoTemplate.listaNormative
-            )
-            val updated = when {
-                baseUpdated is QuadroMQT && baseUpdated.tipoInterruttore != null ->
-                    baseUpdated.withTipoInterruttore(baseUpdated.tipoInterruttore)
-                baseUpdated is RilevazioneAntincendio && imp is RilevazioneAntincendio ->
-                    baseUpdated.copy(
-                        categorieRivelatori = imp.categorieRivelatori,
-                        listaDispositivi = imp.listaDispositivi
-                    )
-                else -> baseUpdated
-            }
+            val updated = imp.applyTemplateUpdates(impiantoTemplate)
             salvaImpianto(updated)
         }
         if (!hasGlobal) {
@@ -118,7 +107,9 @@ class MongoManutenzioneRepository(
     }
 
     override suspend fun getImpiantiForCantiere(cantiereId: String): List<Impianto> {
-        return impiantiCollection.find(eq("cantiereId", cantiereId)).toList().map { it.normalizeType() }
+        return impiantiCollection.find(eq("cantiereId", cantiereId)).toList().map {
+            DefaultImpiantoFactory.shared.normalize(it)
+        }
     }
 
     override suspend fun salvaCantiere(cantiere: Cantiere) {

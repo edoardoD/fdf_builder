@@ -20,11 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import manutenzioni.app.ui.theme.SlateBorder
 import manutenzioni.domain.model.Impianto
+import manutenzioni.domain.model.ImpiantoCodici
 import manutenzioni.domain.model.QuadroBT
-
-/** Un template Quadro BT richiede il wizard di creazione massiva (sigle QG, Q1, ...). */
-internal fun Impianto.isQuadroBtTemplate(): Boolean =
-    this is QuadroBT || codIntervento.equals("Q", ignoreCase = true)
 
 /**
  * Dialog "Aggiungi Attività di Verifica" (R5/R6).
@@ -54,7 +51,8 @@ fun NuovoImpiantoDialog(
     val tuttiFiltratiSelezionati = templatesFiltrati.isNotEmpty() &&
         templatesFiltrati.all { it.id in selectedImpiantoIds }
     val selezionati = impiantiGlobali.filter { it.id in selectedImpiantoIds }
-    val haQuadriBt = selezionati.any { it.isQuadroBtTemplate() }
+    val haQuadriBt = selezionati.any { it.requiresMassiveCreation || it.isQuadro }
+    val haAntincendio = selezionati.any { it.isAntincendio || ImpiantoCodici.isAntincendio(it.codIntervento) }
 
     AlertDialog(
         modifier = Modifier.width(620.dp),
@@ -135,6 +133,15 @@ fun NuovoImpiantoDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         "ℹ I Quadri BT selezionati proseguiranno nel wizard di creazione quadri (sigle QG, Q1, …).",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colors.secondary
+                    )
+                }
+
+                if (haAntincendio) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        "ℹ La Rilevazione Incendi selezionata aprirà subito il foglio di inserimento componenti e Loop (1..8) del cantiere.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colors.secondary
                     )

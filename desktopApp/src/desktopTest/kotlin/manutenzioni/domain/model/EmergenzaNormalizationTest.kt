@@ -18,7 +18,7 @@ class EmergenzaNormalizationTest {
             nomeCompleto = "Illuminazione di sicurezza",
             premessa = "Premessa IS"
         )
-        val normalized = standard.normalizeType()
+        val normalized = manutenzioni.domain.service.DefaultImpiantoFactory.shared.normalize(standard)
         assertIs<ImpiantoEmergenza>(normalized)
         assertEquals("IS", normalized.codIntervento)
         assertEquals("Illuminazione di sicurezza", normalized.nomeCompleto)
@@ -31,7 +31,7 @@ class EmergenzaNormalizationTest {
             codIntervento = "EM",
             nomeCompleto = "Illuminazione di emergenza"
         )
-        val normalized = standard.normalizeType()
+        val normalized = manutenzioni.domain.service.DefaultImpiantoFactory.shared.normalize(standard)
         assertIs<ImpiantoEmergenza>(normalized)
         assertEquals("EM", normalized.codIntervento)
     }

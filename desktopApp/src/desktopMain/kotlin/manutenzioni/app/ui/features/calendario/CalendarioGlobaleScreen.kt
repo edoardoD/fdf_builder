@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
@@ -19,7 +20,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -167,7 +167,7 @@ fun CalendarioGlobaleScreen(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (tipo == VistaCalendarioTipo.GRIGLIA_SCHEDULER) Icons.Default.DateRange else Icons.Default.List,
+                                        imageVector = if (tipo == VistaCalendarioTipo.GRIGLIA_SCHEDULER) Icons.Default.DateRange else Icons.AutoMirrored.Filled.List,
                                         contentDescription = null,
                                         modifier = Modifier.size(14.dp),
                                         tint = if (isSelected) MaterialTheme.colors.primary else Color(0xFF64748B)
@@ -730,7 +730,7 @@ private fun MeseAgendaSectionCard(
                                     fontSize = 10.sp,
                                     color = Color(0xFF64748B)
                                 )
-                                val dataRif = item.cantiere.effectiveDataIntervento
+                                val dataRif = item.cantiere.dataIntervento
                                 if (!dataRif.isNullOrBlank()) {
                                     Text(
                                         text = "Data intervento base: $dataRif",

@@ -19,9 +19,10 @@ kotlin {
         val desktopMain by getting {
 
             dependencies {
-                implementation(project(":common"))
                 implementation(compose.desktop.currentOs)
+                implementation(compose.material3)
                 implementation(compose.materialIconsExtended)
+                implementation(libs.compose.data.table)
 
                 // iText7 Core + html2pdf
                 implementation(libs.itext.kernel)
@@ -39,26 +40,6 @@ kotlin {
                 // Coroutines
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.coroutines.swing)
-
-                // Ktor HTTP Client
-                implementation(libs.ktor.client.core)
-                implementation(libs.ktor.client.cio)
-                implementation(libs.ktor.client.content.negotiation)
-                implementation(libs.ktor.serialization.kotlinx.json)
-                implementation(libs.ktor.client.auth)
-
-                // JavaFX
-                val osName = System.getProperty("os.name")
-                val javafxPlatform = when {
-                    osName.startsWith("Mac", ignoreCase = true) -> "mac"
-                    osName.startsWith("Win", ignoreCase = true) -> "win"
-                    osName.startsWith("Linux", ignoreCase = true) -> "linux"
-                    else -> throw GradleException("Unsupported OS for JavaFX: $osName")
-                }
-
-                implementation("org.openjfx:javafx-base:21.0.2:$javafxPlatform")
-                implementation("org.openjfx:javafx-controls:21.0.2:$javafxPlatform")
-                implementation("org.openjfx:javafx-graphics:21.0.2:$javafxPlatform")
             }
         }
 
@@ -78,7 +59,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "ManutenzioniMaker"
-            packageVersion = "4.0.0"
+            packageVersion = "4.1.0"
             description = "Generatore schede di manutenzione periodica con PDF AcroForm"
             vendor = "Manutenzioni Maker"
 
