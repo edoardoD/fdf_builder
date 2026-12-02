@@ -290,8 +290,8 @@ class AntincendioAttachmentProviderTest {
         assertTrue(htmlConAsd.contains("[X] Indirizzato"))
         assertTrue(htmlConAsd.contains("[X] ASD (Aspirazione)"))
         assertTrue(htmlConAsd.contains("Prospetto B.3 — Lista di Riscontro per Controlli Addizionali su Sistemi ASD (Aspirazione)"))
-        assertTrue(htmlConAsd.contains("[X] Classe B"))
-        assertTrue(htmlConAsd.contains("[X] ≤ 60 s"))
+        assertTrue(htmlConAsd.contains("""name="ri_RI_asd_classe_b" id="ri_RI_asd_classe_b" value="X" checked="checked" /> Classe B"""))
+        assertTrue(htmlConAsd.contains("""name="ri_RI_asd_t60" id="ri_RI_asd_t60" value="X" checked="checked" /> ≤ 60 s"""))
     }
 
     @Test
@@ -320,7 +320,7 @@ class AntincendioAttachmentProviderTest {
             )
         )
 
-        assertTrue(html.contains("VERBALE VERIFICA INIZIALE E CHECKLIST DOCUMENTALE"))
+        assertTrue(html.contains("VERBALE PRESA IN CARICO - VERIFICA INIZIALE E CHECKLIST DOCUMENTALE"))
         assertTrue(html.contains("A1-ANAGRAFICA E IDENTIFICAZIONE DEL SISTEMA"))
         assertTrue(html.contains("A2-Lista di Riscontro per Verifiche Preliminari sul Sistema"))
         assertTrue(html.contains("A3-Lista di Riscontro per Controlli sul Sistema e Dispositivi"))

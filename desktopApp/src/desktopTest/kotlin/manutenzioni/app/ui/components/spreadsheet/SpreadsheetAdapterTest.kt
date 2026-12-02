@@ -2406,4 +2406,96 @@ class SpreadsheetAdapterTest {
             scene.close()
         }
     }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun itemListCardRendersUnifiedLayoutAcrossAdminCantieriAndImpiantoSelectionList() {
+        val cliente = manutenzioni.domain.model.Cliente(id = "cli-1", nome = "Cliente Card")
+        val cantiere = manutenzioni.domain.model.Cantiere(
+            id = "cant-1",
+            clienteId = "cli-1",
+            nome = "Sede Nord",
+            indirizzo = "Via Emilia 10",
+            dataInizioContratto = "01/01/2026"
+        )
+        var deletedCantiereId: String? = null
+        val cantieriScene = ImageComposeScene(width = 1280, height = 800, density = Density(1f)) {
+            ManutenzioniTheme {
+                manutenzioni.app.ui.features.amministrazione.AdminCantieriTab(
+                    clienti = listOf(cliente),
+                    selectedCliente = cliente,
+                    cantieri = listOf(cantiere),
+                    onClienteSelected = {},
+                    onAddCantiere = {},
+                    onUpdateCantiere = {},
+                    onDeleteCantiere = { deletedCantiereId = it }
+                )
+            }
+        }
+        try {
+            cantieriScene.render(0L)
+            repeat(3) { i -> cantieriScene.render((i + 1) * 20_000_000L) }
+
+            val editBtn = findSemanticsNode(cantieriScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Modifica") == true
+            }
+            val deleteBtn = findSemanticsNode(cantieriScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Elimina") == true
+            }
+            assertNotNull(editBtn, "AdminCantieriTab must expose Modifica icon via ItemListCard")
+            assertNotNull(deleteBtn, "AdminCantieriTab must expose Elimina icon via ItemListCard")
+
+            click(cantieriScene, deleteBtn.boundsInRoot.center, timeMs = 100L)
+            repeat(3) { i -> cantieriScene.render(160_000_000L + i * 20_000_000L) }
+
+            val confirmBtn = findSemanticsNode(cantieriScene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Elimina" } == true
+            }
+            assertNotNull(confirmBtn)
+            click(cantieriScene, confirmBtn.boundsInRoot.center, timeMs = 300L)
+            repeat(3) { i -> cantieriScene.render(360_000_000L + i * 20_000_000L) }
+
+            assertEquals("cant-1", deletedCantiereId)
+        } finally {
+            cantieriScene.close()
+        }
+
+        val imp = ImpiantoStandard(id = "imp-1", codIntervento = "AMB", nomeCompleto = "Ambulatori")
+        var editedImpiantoId: String? = null
+        var deletedImpiantoId: String? = null
+        val selectionScene = ImageComposeScene(width = 1280, height = 800, density = Density(1f)) {
+            ManutenzioniTheme {
+                manutenzioni.app.ui.ImpiantoSelectionList(
+                    impianti = listOf(imp),
+                    selectionState = mapOf("imp-1" to true),
+                    onSelectionChanged = { _, _ -> },
+                    onEditImpianto = { editedImpiantoId = it.id },
+                    onDeleteImpianto = { deletedImpiantoId = it.id }
+                )
+            }
+        }
+        try {
+            selectionScene.render(0L)
+            repeat(3) { i -> selectionScene.render((i + 1) * 20_000_000L) }
+
+            val editImp = findSemanticsNode(selectionScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Modifica impianto") == true
+            }
+            val deleteImp = findSemanticsNode(selectionScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Elimina impianto") == true
+            }
+            assertNotNull(editImp)
+            assertNotNull(deleteImp)
+
+            click(selectionScene, editImp.boundsInRoot.center, timeMs = 100L)
+            selectionScene.render(140_000_000L)
+            assertEquals("imp-1", editedImpiantoId)
+
+            click(selectionScene, deleteImp.boundsInRoot.center, timeMs = 200L)
+            selectionScene.render(240_000_000L)
+            assertEquals("imp-1", deletedImpiantoId)
+        } finally {
+            selectionScene.close()
+        }
+    }
 }

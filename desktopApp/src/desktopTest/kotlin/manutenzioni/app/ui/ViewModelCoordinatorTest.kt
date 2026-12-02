@@ -582,4 +582,33 @@ class ViewModelCoordinatorTest {
         assertTrue(viewModel.uiState.value.impiantiGlobali.isEmpty())
         assertEquals(listOf("cant-amb"), repo.impianti.map { it.id })
     }
+
+    @Test
+    fun `deleteCantiere removes site from cantieriDisponibili and clears selectedCantiere`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val repo = InMemoryManutenzioneRepository()
+        val cliente = Cliente(id = "cli-1", nome = "Cliente Test")
+        val c1 = Cantiere(id = "cant-1", clienteId = "cli-1", nome = "Cantiere 1")
+        val c2 = Cantiere(id = "cant-2", clienteId = "cli-1", nome = "Cantiere 2")
+        repo.clienti.add(cliente)
+        repo.cantieri.addAll(listOf(c1, c2))
+
+        val viewModel = ManutenzioniViewModel(
+            repository = repo,
+            ioDispatcher = testDispatcher,
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+        viewModel.selectCliente(cliente)
+        advanceUntilIdle()
+        viewModel.selectCantiere(c1)
+        advanceUntilIdle()
+        assertEquals("cant-1", viewModel.uiState.value.selectedCantiere?.id)
+
+        viewModel.deleteCantiere("cant-1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("cant-2"), viewModel.uiState.value.cantieriDisponibili.map { it.id })
+        assertNull(viewModel.uiState.value.selectedCantiere)
+    }
 }
