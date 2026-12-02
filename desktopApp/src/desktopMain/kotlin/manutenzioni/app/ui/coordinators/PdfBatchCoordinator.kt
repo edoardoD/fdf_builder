@@ -19,6 +19,7 @@ import manutenzioni.app.ui.platform.SystemFileLauncher
 import manutenzioni.domain.ManutenzioneRepository
 import manutenzioni.domain.model.*
 import manutenzioni.domain.service.CalendarioScadenzeCalculator
+import manutenzioni.domain.service.PdfPrerequisitesValidator
 import manutenzioni.domain.strategy.PdfBatchGenerator
 import java.io.File
 import java.time.LocalDate
@@ -35,24 +36,32 @@ class PdfBatchCoordinator(
     private val fileLauncher: SystemFileLauncher
 ) {
 
-    fun generatePdf() {
-        val state = uiState.value
+    private fun resolveAndValidateSelectedImpianti(state: ManutenzioniUiState): List<Impianto>? {
         val impiantiSelezionatiIds = state.impiantiSelezionati.filter { it.value }.keys
         if (impiantiSelezionatiIds.isEmpty()) {
             uiState.update { it.copy(errorMessage = "Nessun impianto selezionato.") }
-            return
+            return null
         }
+        val impiantiDaGenerare = state.impiantiDelCantiere.filter { it.id in impiantiSelezionatiIds }
+        val issues = PdfPrerequisitesValidator.validateSelectedImpianti(impiantiDaGenerare)
+        val blockingMessage = PdfPrerequisitesValidator.formatBlockingMessage(issues)
+        if (blockingMessage != null) {
+            uiState.update { it.copy(errorMessage = blockingMessage) }
+            return null
+        }
+        return impiantiDaGenerare
+    }
+
+    fun generatePdf() {
+        val state = uiState.value
+        resolveAndValidateSelectedImpianti(state) ?: return
         val outputDir = directoryPicker.pickDirectory() ?: return
         generatePdfToDirectory(outputDir)
     }
 
     fun generatePdfToDirectory(outputDir: File) {
         val state = uiState.value
-        val impiantiSelezionatiIds = state.impiantiSelezionati.filter { it.value }.keys
-        if (impiantiSelezionatiIds.isEmpty()) {
-            uiState.update { it.copy(errorMessage = "Nessun impianto selezionato.") }
-            return
-        }
+        val impiantiDaGenerare = resolveAndValidateSelectedImpianti(state) ?: return
 
         val cantiere = state.selectedCantiere
         val subfolderName = resolveTemporalSubfolderName(cantiere?.dataIntervento)
@@ -68,7 +77,6 @@ class PdfBatchCoordinator(
         }
 
         scope.launch {
-            val impiantiDaGenerare = state.impiantiDelCantiere.filter { it.id in impiantiSelezionatiIds }
 
             val targetOutputDir = File(outputDir, subfolderName).apply {
                 if (!exists()) mkdirs()

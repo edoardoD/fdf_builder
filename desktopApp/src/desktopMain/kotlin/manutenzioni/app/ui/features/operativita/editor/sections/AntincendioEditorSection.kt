@@ -215,7 +215,7 @@ fun AntincendioEditorSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Classe di Sensibilità ASD:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Classe di Sensibilità ASD *:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Spacer(Modifier.width(8.dp))
                                     ClasseSensibilitaAsd.values().forEach { classe ->
                                         Row(
@@ -240,7 +240,7 @@ fun AntincendioEditorSection(
                                 }
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Tempo Max Trasporto:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Tempo Max Trasporto *:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Spacer(Modifier.width(8.dp))
                                     TempoTrasportoAsd.values().forEach { tempo ->
                                         Row(
@@ -365,7 +365,8 @@ fun AntincendioEditorSection(
                             onValueChange = {
                                 onImpiantoConfigChange(impianto.copy(localiProtetti = it.ifBlank { null }))
                             },
-                            label = { Text("Locali protetti", fontSize = 11.sp) },
+                            label = { Text("Locali protetti *", fontSize = 11.sp) },
+                            isError = impianto.localiProtetti.isNullOrBlank(),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -376,7 +377,8 @@ fun AntincendioEditorSection(
                         onValueChange = {
                             onImpiantoConfigChange(impianto.copy(responsabileSistema = it.ifBlank { null }))
                         },
-                        label = { Text("Responsabile del Sistema / Datore di Lavoro", fontSize = 11.sp) },
+                        label = { Text("Responsabile del Sistema / Datore di Lavoro *", fontSize = 11.sp) },
+                        isError = impianto.responsabileSistema.isNullOrBlank(),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
