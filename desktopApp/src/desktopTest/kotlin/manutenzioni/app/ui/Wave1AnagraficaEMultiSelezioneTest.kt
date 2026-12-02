@@ -87,19 +87,22 @@ class Wave1AnagraficaEMultiSelezioneTest {
         viewModel.selectCliente(cliente)
         waitUntil { viewModel.uiState.value.cantieriDisponibili.isNotEmpty() }
 
-        viewModel.updateCantiere(cantiere.id, "Sede Centrale", "Via Milano 10, Torino")
+        viewModel.updateCantiere(cantiere.id, "Sede Centrale", "Via Milano 10, Torino", " 15/01/2026 ")
         waitUntil { viewModel.uiState.value.cantieriDisponibili.any { it.indirizzo != null } }
 
         val salvato = repo.getCantieriForCliente(cliente.id).first()
         assertEquals("Sede Centrale", salvato.nome)
         assertEquals("Via Milano 10, Torino", salvato.indirizzo)
+        assertEquals("15/01/2026", salvato.dataInizioContratto)
         assertEquals("01/10/2026", salvato.dataIntervento)
         assertEquals("Mario Rossi", salvato.nomeManutentore)
 
-        // Indirizzo vuoto viene normalizzato a null
-        viewModel.updateCantiere(cantiere.id, "Sede Centrale", "   ")
+        // Indirizzo e data inizio contratto vuoti vengono normalizzati a null
+        viewModel.updateCantiere(cantiere.id, "Sede Centrale", "   ", "   ")
         waitUntil { viewModel.uiState.value.cantieriDisponibili.all { it.indirizzo == null } }
-        assertNull(repo.getCantieriForCliente(cliente.id).first().indirizzo)
+        val svuotato = repo.getCantieriForCliente(cliente.id).first()
+        assertNull(svuotato.indirizzo)
+        assertNull(svuotato.dataInizioContratto)
     }
 
     @Test

@@ -231,7 +231,7 @@ class AnagraficaCoordinator(
         }
     }
 
-    fun updateCantiere(id: String, nome: String, indirizzo: String?) {
+    fun updateCantiere(id: String, nome: String, indirizzo: String?, dataInizioContratto: String? = null) {
         if (nome.isBlank()) {
             uiState.update { it.copy(errorMessage = "Il nome del cantiere è obbligatorio") }
             return
@@ -242,7 +242,8 @@ class AnagraficaCoordinator(
             ?: return
         val updated = current.copy(
             nome = nome.trim(),
-            indirizzo = indirizzo?.trim()?.ifBlank { null }
+            indirizzo = indirizzo?.trim()?.ifBlank { null },
+            dataInizioContratto = dataInizioContratto?.trim()?.ifBlank { null }
         )
         scope.launch {
             try {

@@ -154,7 +154,8 @@ class ManutenzioniViewModel(
     fun selectCantiere(cantiere: Cantiere?) = anagraficaCoordinator.selectCantiere(cantiere)
     fun addCantiere(cantiere: Cantiere) = anagraficaCoordinator.addCantiere(cantiere)
     fun renameCantiere(id: String, newName: String) = anagraficaCoordinator.renameCantiere(id, newName)
-    fun updateCantiere(id: String, nome: String, indirizzo: String?) = anagraficaCoordinator.updateCantiere(id, nome, indirizzo)
+    fun updateCantiere(id: String, nome: String, indirizzo: String?, dataInizioContratto: String? = null) =
+        anagraficaCoordinator.updateCantiere(id, nome, indirizzo, dataInizioContratto)
     fun deleteCantiere(id: String) = anagraficaCoordinator.deleteCantiere(id)
     fun updateDatiInterventoCantiere(dataInizioContratto: String?, dataIntervento: String?, dataInterventoPrecedente: String?, manutentore: String?) =
         anagraficaCoordinator.updateDatiInterventoCantiere(dataInizioContratto, dataIntervento, dataInterventoPrecedente, manutentore)
