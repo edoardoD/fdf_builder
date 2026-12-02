@@ -121,15 +121,22 @@ private class StandardSchedaDocumentProvider(
         attachmentRegistry: TechnicalAttachmentRegistry
     ): String {
         val rawTemplate = context.templateHtml ?: templateLoader.loadTemplate(templatePath)
+        val attachmentSummary = attachmentRegistry.getProviderFor(context.impianto)?.buildPremessaSummary(context.impianto)
+        val premessaCompleta = headerFormatter.buildPremessa(context.impianto, attachmentSummary)
+        val greedyLayoutCss = buildGreedyA4OverrideCss(context = context, premessaText = premessaCompleta)
         val templateWithFooter = rawTemplate
             .replace("<!-- PDF_FOOTER_CSS -->", PdfFooterHtmlBuilder.sharedPageAndFooterCss())
+            .replace("</style>", "$greedyLayoutCss\n    </style>")
             .replace(
                 "<!-- PDF_RUNNING_FOOTER -->",
                 PdfFooterHtmlBuilder.runningFooterHtml(
                     documentTitle = "${context.impianto.codIntervento} - ${context.impianto.nomeCompleto}"
                 )
             )
-        val attachmentSummary = attachmentRegistry.getProviderFor(context.impianto)?.buildPremessaSummary(context.impianto)
+            .replace(
+                "<!-- PDF_HEADER_LOGO -->",
+                PdfHeaderLogoBuilder.headerLogoHtml(heightCm = 1.15, marginBottomCm = 0.06)
+            )
 
         var html = headerFormatter.formatHeaderAndMetadata(
             templateHtml = templateWithFooter,
@@ -173,5 +180,66 @@ private class StandardSchedaDocumentProvider(
         }
 
         return html
+    }
+
+    /**
+     * Calcola altezze proporzionali greedy per occupare tutto lo spazio utile A4
+     * in funzione della densità effettiva di premessa e attività, evitando sia ampi vuoti
+     * nelle schede brevi sia lo sforamento oltre 1 pagina nei moduli densi a 30 attività.
+     */
+    private fun buildGreedyA4OverrideCss(
+        context: HtmlRenderContext,
+        premessaText: String
+    ): String {
+        // Altezza utile netta su A4 con @page marginTop=0.45cm, marginBottom=2.05cm e bordi/padding tabelle
+        val totalPrintableCm = 24.85
+        val logoHeightCm = 1.25
+        val premessaWrappedLines = premessaText
+            .split('\n')
+            .sumOf { line -> ((line.length.coerceAtLeast(1) + 124) / 125) }
+            .coerceAtLeast(2)
+        val estimatedPremessaCm = maxOf(1.10, 0.35 + premessaWrappedLines * 0.28)
+        // 1.15cm tiene conto del wrap su 3 righe dell'intestazione "N. Attività" in col--w1
+        val headerBaseCm = 0.62 + 0.54 + 0.54 + estimatedPremessaCm + 1.45 + 1.15
+
+        val totalRows = maxOf(AttivitaTableHtmlBuilder.DEFAULT_TARGET_ROWS, context.attivita.size)
+        val extraWrappedLines = context.attivita.sumOf { att ->
+            val descLines = ((att.descrizione?.length ?: 0) + 51) / 52
+            val zonaLines = ((context.impianto.formatZonaAttivita(att).length) + 8) / 9
+            val tipoLines = (((att.tipoAttivita?.length ?: 0)) + 7) / 8
+            maxOf(descLines, zonaLines, tipoLines, 1) - 1
+        }
+        val extraWrappedCm = extraWrappedLines * 0.36
+
+        val budgetForRowsAndFooterCm = (totalPrintableCm - logoHeightCm - headerBaseCm - extraWrappedCm).coerceAtLeast(11.80)
+        val footerCm = (budgetForRowsAndFooterCm * 0.08).coerceIn(0.90, 1.15)
+        val rowCm = ((budgetForRowsAndFooterCm - footerCm) / totalRows.toDouble()).coerceIn(0.36, 0.48)
+        val inputCm = (rowCm - 0.04).coerceAtLeast(0.32)
+
+        val rowFmt = "%.2f".format(java.util.Locale.US, rowCm)
+        val inputFmt = "%.2f".format(java.util.Locale.US, inputCm)
+        val footerFmt = "%.2f".format(java.util.Locale.US, footerCm)
+
+        // Sui moduli ultra-densi (> 15 righe extra wrappate nelle descrizioni, es. GE con 30 righe multiparagrafe)
+        // compatta proporzionalmente logo, font tabella e riquadro firma per garantire comunque 1 sola pagina A4
+        val ultraDenseCss = if (extraWrappedLines > 15) {
+            """
+                .pdf-header-logo { margin: 0 0 0.04cm 0; }
+                .pdf-header-logo img { height: 0.90cm; }
+                .row--signature, .cell--signature-box { height: 1.15cm; min-height: 1.15cm; }
+                .row--data td { font-size: 6.8pt; line-height: 1.00; padding: 0.005cm 0.04cm; }
+                .row--data .text--normal, .row--data .text--bold { font-size: 6.8pt; line-height: 1.00; }
+                .row--footer, .row--footer td { height: 0.85cm; }
+            """.trimIndent()
+        } else {
+            ""
+        }
+
+        return """
+            .row--data, .row--data td { height: ${rowFmt}cm; }
+            .row--data input[type="text"] { height: ${inputFmt}cm; min-height: ${inputFmt}cm; line-height: ${inputFmt}cm; }
+            .row--footer, .row--footer td { height: ${footerFmt}cm; }
+            $ultraDenseCss
+        """.trimIndent()
     }
 }

@@ -1,6 +1,7 @@
 package manutenzioni.app.service.attachments
 
 import manutenzioni.app.service.html.PdfFooterHtmlBuilder
+import manutenzioni.app.service.html.PdfHeaderLogoBuilder
 import manutenzioni.app.service.html.escapeHtml
 import manutenzioni.domain.model.Periodo
 import manutenzioni.domain.service.attachments.CellTextAlign
@@ -43,10 +44,12 @@ class TechnicalSheetHtmlRenderer {
             else -> "sheet--${data.campoAcroFormPrefix}"
         }
         val pageBreakStyle = if (isFirstStandalonePage) "" else "page-break-before: always; break-before: page; "
+        val logoHtml = PdfHeaderLogoBuilder.headerLogoHtml(heightCm = 1.35, marginBottomCm = 0.10)
 
-        sb.appendLine("""        <div class="sheet--technical $containerCssClass" style="${pageBreakStyle}margin-top: 0.4cm; width: 19.8cm;">""")
+        sb.appendLine("""        <div class="sheet--technical $containerCssClass" style="${pageBreakStyle}margin-top: 0.10cm; width: 19.8cm;">""")
+        sb.appendLine(logoHtml)
         sb.appendLine("""            <!-- Titolo documento superiore -->""")
-        sb.appendLine("""            <p style="font-size: 8.5pt; font-weight: bold; margin-bottom: 0.2cm; text-transform: uppercase;">Verifiche Periodiche Programmate Impianti Elettrici</p>""")
+        sb.appendLine("""            <p style="font-size: 8.5pt; font-weight: bold; margin-bottom: 0.15cm; text-transform: uppercase;">Verifiche Periodiche Programmate Impianti Elettrici</p>""")
         sb.appendLine()
 
         // --- Tabella Intestazione Scheda (larghezza totale: 19.8cm) ---
@@ -172,7 +175,8 @@ class TechnicalSheetHtmlRenderer {
         // 3. Tbody
         sb.appendLine("""                <tbody>""")
         for (row in data.rows) {
-            sb.appendLine("""                    <tr style="height: ${formatCm(row.heightCm)}cm; page-break-inside: avoid;">""")
+            val effectiveHeight = maxOf(row.heightCm, 0.58)
+            sb.appendLine("""                    <tr style="height: ${formatCm(effectiveHeight)}cm; page-break-inside: avoid;">""")
             for (cell in row.cells) {
                 renderCell(sb, cell)
             }
