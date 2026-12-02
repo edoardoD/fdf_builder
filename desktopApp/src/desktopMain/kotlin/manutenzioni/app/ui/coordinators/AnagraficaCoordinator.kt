@@ -262,6 +262,34 @@ class AnagraficaCoordinator(
         }
     }
 
+    fun deleteCantiere(id: String) {
+        scope.launch {
+            try {
+                withContext(ioDispatcher) { repository.eliminaCantiere(id) }
+                val clienteId = uiState.value.selectedCliente?.id
+                val cantieri = clienteId?.let {
+                    withContext(ioDispatcher) { repository.getCantieriForCliente(it) }
+                } ?: emptyList()
+                uiState.update { state ->
+                    val isCurrent = state.selectedCantiere?.id == id
+                    state.copy(
+                        cantieriDisponibili = cantieri,
+                        selectedCantiere = if (isCurrent) null else state.selectedCantiere,
+                        impiantiDelCantiere = if (isCurrent) emptyList() else state.impiantiDelCantiere,
+                        impiantiSelezionati = if (isCurrent) emptyMap() else state.impiantiSelezionati,
+                        selectedImpianto = if (isCurrent) null else state.selectedImpianto,
+                        sessioniVerificaCantiere = if (isCurrent) emptyList() else state.sessioniVerificaCantiere,
+                        statusMessage = "✓ Cantiere eliminato con successo",
+                        errorMessage = null
+                    )
+                }
+                loadTuttiCantieri()
+            } catch (e: Exception) {
+                uiState.update { it.copy(errorMessage = "Errore eliminazione cantiere: ${e.message}") }
+            }
+        }
+    }
+
     fun updateDatiInterventoCantiere(
         dataInizioContratto: String?,
         dataIntervento: String?,

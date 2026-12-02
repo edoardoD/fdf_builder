@@ -1,25 +1,21 @@
 package manutenzioni.app.ui.features.amministrazione
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.util.UUID
+import manutenzioni.app.ui.components.ConfirmDeleteEntityDialog
+import manutenzioni.app.ui.components.ItemListCard
+import manutenzioni.app.ui.features.operativita.ClienteSelector
 import manutenzioni.domain.model.Cantiere
 import manutenzioni.domain.model.Cliente
-import manutenzioni.app.ui.features.operativita.ClienteSelector
-import manutenzioni.app.ui.theme.SlateBorder
 
 @Composable
 fun AdminCantieriTab(
@@ -28,10 +24,25 @@ fun AdminCantieriTab(
     cantieri: List<Cantiere>,
     onClienteSelected: (Cliente) -> Unit,
     onAddCantiere: (Cantiere) -> Unit,
-    onUpdateCantiere: (Cantiere) -> Unit
+    onUpdateCantiere: (Cantiere) -> Unit,
+    onDeleteCantiere: (String) -> Unit = {}
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var cantiereInModifica by remember { mutableStateOf<Cantiere?>(null) }
+    var cantiereInEliminazione by remember { mutableStateOf<Cantiere?>(null) }
+
+    cantiereInEliminazione?.let { target ->
+        ConfirmDeleteEntityDialog(
+            title = "Elimina Cantiere",
+            message = "Sei sicuro di voler eliminare il cantiere '${target.nome}'?\n\n" +
+                "Verranno rimossi definitivamente anche tutti gli impianti e i dati configurati per questo cantiere.",
+            onDismiss = { cantiereInEliminazione = null },
+            onConfirm = {
+                onDeleteCantiere(target.id)
+                cantiereInEliminazione = null
+            }
+        )
+    }
 
     if (showDialog && selectedCliente != null) {
         NuovoCantiereDialog(
@@ -101,36 +112,14 @@ fun AdminCantieriTab(
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                    items(cantieri) { cantiere ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            elevation = 0.dp,
-                            border = BorderStroke(1.dp, SlateBorder),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(cantiere.nome, style = MaterialTheme.typography.body1, fontWeight = FontWeight.SemiBold)
-                                    cantiere.indirizzo?.let { indirizzo ->
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text("📍 $indirizzo", fontSize = 12.sp, color = MaterialTheme.colors.secondary)
-                                    }
-                                    cantiere.dataInizioContratto?.let { dataContratto ->
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text("📅 Inizio contratto: $dataContratto", fontSize = 12.sp, color = MaterialTheme.colors.primary)
-                                    }
-                                }
-                                IconButton(onClick = {
-                                    cantiereInModifica = cantiere
-                                }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Modifica", tint = MaterialTheme.colors.primary)
-                                }
-                            }
-                        }
+                    items(cantieri, key = { it.id }) { cantiere ->
+                        ItemListCard(
+                            title = cantiere.nome,
+                            subtitle = cantiere.indirizzo?.let { "📍 $it" },
+                            secondarySubtitle = cantiere.dataInizioContratto?.let { "📅 Inizio contratto: $it" },
+                            onEdit = { cantiereInModifica = cantiere },
+                            onDelete = { cantiereInEliminazione = cantiere }
+                        )
                     }
                 }
             }

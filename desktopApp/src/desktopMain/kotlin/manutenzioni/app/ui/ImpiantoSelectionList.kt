@@ -5,8 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.*
@@ -15,7 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import manutenzioni.app.ui.components.ItemActionButtons
+import manutenzioni.app.ui.components.ItemListCard
 import manutenzioni.domain.model.Impianto
 import manutenzioni.domain.model.QuadroBT
 import manutenzioni.domain.model.QuadroMQT
@@ -151,22 +150,12 @@ fun ImpiantoSelectionList(
                                                     color = MaterialTheme.colors.onSurface.copy(alpha = 0.6f)
                                                 )
                                             }
-                                            Row {
-                                                IconButton(onClick = { onEditImpianto(quadro) }) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Edit,
-                                                        contentDescription = "Modifica quadro",
-                                                        tint = MaterialTheme.colors.primary
-                                                    )
-                                                }
-                                                IconButton(onClick = { onDeleteImpianto(quadro) }) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Delete,
-                                                        contentDescription = "Elimina quadro",
-                                                        tint = MaterialTheme.colors.error
-                                                    )
-                                                }
-                                            }
+                                            ItemActionButtons(
+                                                onEdit = { onEditImpianto(quadro) },
+                                                editContentDescription = "Modifica quadro",
+                                                onDelete = { onDeleteImpianto(quadro) },
+                                                deleteContentDescription = "Elimina quadro"
+                                            )
                                         }
                                     }
                                 }
@@ -177,66 +166,36 @@ fun ImpiantoSelectionList(
             }
 
             items(altriImpianti, key = { it.id }) { impianto ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = 2.dp
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val isSelected = selectionState[impianto.id] == true
+                val isSelected = selectionState[impianto.id] == true
+                ItemListCard(
+                    title = impianto.nomeCompleto,
+                    subtitle = "Codice: ${impianto.codIntervento}",
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    leadingContent = {
                         Checkbox(
                             checked = isSelected,
                             onCheckedChange = { checked ->
                                 onSelectionChanged(impianto.id, checked)
-                            }
+                            },
+                            colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colors.primary)
                         )
-                        
-                        Spacer(modifier = Modifier.width(12.dp))
-                        
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = impianto.nomeCompleto,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Codice: ${impianto.codIntervento}",
-                                style = MaterialTheme.typography.caption,
-                                color = MaterialTheme.colors.onSurface.copy(alpha = 0.6f)
-                            )
-                        }
-
-                        if (impianto is QuadroMQT && impianto.tipoInterruttore != null) {
+                    },
+                    trailingContent = if (impianto is QuadroMQT && impianto.tipoInterruttore != null) {
+                        {
                             Text(
                                 text = "Interruttore: ${impianto.tipoInterruttore.label}",
                                 style = MaterialTheme.typography.caption,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colors.primary,
-                                modifier = Modifier.padding(end = 12.dp)
+                                modifier = Modifier.padding(end = 8.dp)
                             )
                         }
-
-                        Row {
-                            IconButton(onClick = { onEditImpianto(impianto) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = "Modifica impianto",
-                                    tint = MaterialTheme.colors.primary
-                                )
-                            }
-                            IconButton(onClick = { onDeleteImpianto(impianto) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Elimina impianto",
-                                    tint = MaterialTheme.colors.error
-                                )
-                            }
-                        }
-                    }
-                }
+                    } else null,
+                    onEdit = { onEditImpianto(impianto) },
+                    editContentDescription = "Modifica impianto",
+                    onDelete = { onDeleteImpianto(impianto) },
+                    deleteContentDescription = "Elimina impianto"
+                )
             }
         }
     }

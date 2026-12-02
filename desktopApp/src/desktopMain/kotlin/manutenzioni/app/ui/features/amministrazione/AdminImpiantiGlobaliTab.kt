@@ -1,6 +1,5 @@
 package manutenzioni.app.ui.features.amministrazione
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,16 +7,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.UUID
+import manutenzioni.app.ui.components.ConfirmDeleteEntityDialog
+import manutenzioni.app.ui.components.ItemListCard
 import manutenzioni.app.ui.features.operativita.editor.ImpiantoEditor
-import manutenzioni.app.ui.theme.SlateBorder
 import manutenzioni.domain.model.ComponenteStandard
 import manutenzioni.domain.model.Impianto
 import manutenzioni.domain.model.ImpiantoStandard
@@ -34,33 +32,14 @@ fun AdminImpiantiGlobaliTab(
     var impiantoInEliminazione by remember { mutableStateOf<Impianto?>(null) }
 
     impiantoInEliminazione?.let { target ->
-        AlertDialog(
-            onDismissRequest = { impiantoInEliminazione = null },
-            title = { Text("Elimina Modello Impianto", fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "Sei sicuro di voler eliminare il modello '${target.nomeCompleto}' (${target.codIntervento}) dalla libreria globale?\n\n" +
-                        "Gli impianti già assegnati ai singoli cantieri resteranno invariati."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteGlobale(target.id)
-                        impiantoInEliminazione = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        backgroundColor = MaterialTheme.colors.error,
-                        contentColor = MaterialTheme.colors.onError
-                    )
-                ) {
-                    Text("Elimina", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { impiantoInEliminazione = null }) {
-                    Text("Annulla")
-                }
+        ConfirmDeleteEntityDialog(
+            title = "Elimina Modello Impianto",
+            message = "Sei sicuro di voler eliminare il modello '${target.nomeCompleto}' (${target.codIntervento}) dalla libreria globale?\n\n" +
+                "Gli impianti già assegnati ai singoli cantieri resteranno invariati.",
+            onDismiss = { impiantoInEliminazione = null },
+            onConfirm = {
+                onDeleteGlobale(target.id)
+                impiantoInEliminazione = null
             }
         )
     }
@@ -127,46 +106,13 @@ fun AdminImpiantiGlobaliTab(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                 items(impiantiGlobali, key = { it.id }) { impianto ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        elevation = 0.dp,
-                        border = BorderStroke(1.dp, SlateBorder),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(impianto.nomeCompleto, style = MaterialTheme.typography.body1)
-                                Text(
-                                    "Codice: ${impianto.codIntervento} • Attività: ${impianto.listaAttivita.size}",
-                                    style = MaterialTheme.typography.caption,
-                                    color = MaterialTheme.colors.secondary
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                IconButton(onClick = { impiantoInModifica = impianto }) {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = "Modifica",
-                                        tint = MaterialTheme.colors.primary
-                                    )
-                                }
-                                IconButton(onClick = { impiantoInEliminazione = impianto }) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = "Elimina",
-                                        tint = MaterialTheme.colors.error
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ItemListCard(
+                        title = impianto.nomeCompleto,
+                        titleStyle = MaterialTheme.typography.body1,
+                        subtitle = "Codice: ${impianto.codIntervento} • Attività: ${impianto.listaAttivita.size}",
+                        onEdit = { impiantoInModifica = impianto },
+                        onDelete = { impiantoInEliminazione = impianto }
+                    )
                 }
             }
         }

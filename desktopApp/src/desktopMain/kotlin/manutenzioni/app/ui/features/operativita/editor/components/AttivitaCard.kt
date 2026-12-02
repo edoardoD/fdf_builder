@@ -1,27 +1,22 @@
 package manutenzioni.app.ui.features.operativita.editor.components
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import manutenzioni.app.ui.components.ItemListCard
 import manutenzioni.domain.model.Attivita
 import manutenzioni.domain.model.Periodo
 import manutenzioni.domain.model.TipoPeriodo
 
 /**
- * Riga/card sintetica per una singola attività nell'editor impianto.
+ * Riga/card sintetica per una singola attività nell'editor impianto, basata sul componente unificato [ItemListCard].
  * La modifica massiva avviene tramite tabella dedicata; la singola attività resta
  * modificabile on-demand tramite [ModificaAttivitaDialog] o eliminabile rapidamente.
  */
@@ -38,101 +33,56 @@ fun AttivitaCard(
             attivita.tipoAttivita?.trim()?.takeIf { it.isNotEmpty() }?.let { "Tipo: $it" },
             attivita.zona?.trim()?.takeIf { it.isNotEmpty() }?.let { "Zona: $it" },
             attivita.targetImpiantoCod?.trim()?.takeIf { it.isNotEmpty() }?.let { "Target: $it" }
-        ).joinToString(" • ")
+        ).joinToString(" • ").ifBlank { null }
     }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(6.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-        elevation = 0.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onEdit)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                color = MaterialTheme.colors.primary.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(4.dp)
+    ItemListCard(
+        title = attivita.descrizione?.trim().orEmpty().ifBlank { "(Nessuna descrizione)" },
+        subtitle = metadataLine,
+        titleStyle = LocalTextStyle.current.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+        titleColor = Color(0xFF0F172A),
+        cornerRadius = 6.dp,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        actionButtonSize = 28.dp,
+        actionIconSize = 16.dp,
+        onClick = onEdit,
+        leadingContent = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = "#$numeroAttivita",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colors.primary,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-
-            Spacer(Modifier.width(6.dp))
-
-            Surface(
-                color = Color(0xFFF1F5F9),
-                shape = RoundedCornerShape(4.dp)
-            ) {
-                Text(
-                    text = attivita.frequenza.label(),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
-                    color = Color(0xFF334155),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-
-            Spacer(Modifier.width(10.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = attivita.descrizione?.trim().orEmpty().ifBlank { "(Nessuna descrizione)" },
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF0F172A),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (metadataLine.isNotEmpty()) {
+                Surface(
+                    color = MaterialTheme.colors.primary.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(4.dp)
+                ) {
                     Text(
-                        text = metadataLine,
+                        text = "#$numeroAttivita",
+                        fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
-                        color = Color(0xFF64748B),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
+                        color = MaterialTheme.colors.primary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Surface(
+                    color = Color(0xFFF1F5F9),
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Text(
+                        text = attivita.frequenza.label(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = Color(0xFF334155),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }
-
-            Spacer(Modifier.width(6.dp))
-
-            IconButton(
-                onClick = onEdit,
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Modifica attività",
-                    tint = MaterialTheme.colors.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Elimina attività",
-                    tint = Color(0xFFD32F2F),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
+        },
+        onEdit = onEdit,
+        editContentDescription = "Modifica attività",
+        onDelete = onDelete,
+        deleteContentDescription = "Elimina attività",
+        modifier = modifier
+    )
 }
 
 /**

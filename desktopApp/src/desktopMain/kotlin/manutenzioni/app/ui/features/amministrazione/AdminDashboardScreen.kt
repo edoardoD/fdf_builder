@@ -74,7 +74,8 @@ fun AdminDashboardScreen(
                         cantieri = state.cantieriDisponibili,
                         onClienteSelected = { viewModel.selectCliente(it) },
                         onAddCantiere = { viewModel.addCantiere(it) },
-                        onUpdateCantiere = { cantiere -> viewModel.updateCantiere(cantiere.id, cantiere.nome, cantiere.indirizzo) }
+                        onUpdateCantiere = { cantiere -> viewModel.updateCantiere(cantiere.id, cantiere.nome, cantiere.indirizzo) },
+                        onDeleteCantiere = viewModel::deleteCantiere
                     )
                 }
                 AdminTab.IMPIANTI_GLOBALI -> {
