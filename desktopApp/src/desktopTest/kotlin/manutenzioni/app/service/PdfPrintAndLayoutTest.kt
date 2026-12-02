@@ -146,10 +146,32 @@ class PdfPrintAndLayoutTest {
 
                 val text = PdfTextExtractor.getTextFromPage(pdfDoc.getPage(1), LocationTextExtractionStrategy())
                 assertTrue(text.contains("Via I. Golfarelli, 80"))
+                assertTrue(hasVectorShadingInPage(pdfDoc.getPage(1)), "Il footer deve contenere uno Shading/Pattern vettoriale PDF per la sfumatura")
             }
         } finally {
             pdfFile.delete()
         }
+    }
+
+    private fun hasVectorShadingInPage(page: com.itextpdf.kernel.pdf.PdfPage): Boolean {
+        val resources = page.resources ?: return false
+        val topShading = resources.getResource(com.itextpdf.kernel.pdf.PdfName.Shading)
+        if (topShading != null && topShading.size() > 0) return true
+        val topPatterns = resources.getResource(com.itextpdf.kernel.pdf.PdfName.Pattern)
+        if (topPatterns != null && topPatterns.size() > 0) return true
+        val xObjects = resources.getResource(com.itextpdf.kernel.pdf.PdfName.XObject)
+        if (xObjects != null) {
+            for (key in xObjects.keySet()) {
+                val xObj = xObjects.getAsStream(key) ?: continue
+                val subRes = xObj.getAsDictionary(com.itextpdf.kernel.pdf.PdfName.Resources) ?: continue
+                val subShading = subRes.getAsDictionary(com.itextpdf.kernel.pdf.PdfName.Shading)
+                val subPattern = subRes.getAsDictionary(com.itextpdf.kernel.pdf.PdfName.Pattern)
+                if ((subShading != null && subShading.size() > 0) || (subPattern != null && subPattern.size() > 0)) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     @Test

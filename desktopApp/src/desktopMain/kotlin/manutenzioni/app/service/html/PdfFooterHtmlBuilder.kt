@@ -75,32 +75,19 @@ object PdfFooterHtmlBuilder {
                 table-layout: fixed;
                 margin: 0 auto 2px auto;
             }
-            .pdf-footer-band-edge-left {
-                width: 18%;
-                height: 0.38cm;
-                border: none !important;
-                padding: 0 !important;
-                background-color: #E3F0EA;
-            }
-            .pdf-footer-band-center {
-                width: 64%;
-                height: 0.38cm;
+            .pdf-footer-band-cell {
+                width: 100%;
+                height: 0.40cm;
                 border: none !important;
                 padding: 1px 4px !important;
-                background-color: #9BC7B3;
+                background-color: #B4DBC8;
+                background: linear-gradient(to right, #FFFFFF 0%, #EFF8F3 12%, #D7EBE0 26%, #B4DBC8 50%, #D7EBE0 74%, #EFF8F3 88%, #FFFFFF 100%);
                 color: #FFFFFF;
                 font-size: 8.5pt;
                 font-weight: bold;
                 text-align: center;
                 vertical-align: middle;
                 letter-spacing: 0.4px;
-            }
-            .pdf-footer-band-edge-right {
-                width: 18%;
-                height: 0.38cm;
-                border: none !important;
-                padding: 0 !important;
-                background-color: #E3F0EA;
             }
             .pdf-footer-contacts {
                 text-align: center;
@@ -133,9 +120,7 @@ object PdfFooterHtmlBuilder {
             </table>
             <table class="pdf-footer-band">
                 <tr>
-                    <td class="pdf-footer-band-edge-left"></td>
-                    <td class="pdf-footer-band-center">DESIDERIO IMPIANTI S.R.L.</td>
-                    <td class="pdf-footer-band-edge-right"></td>
+                    <td class="pdf-footer-band-cell">DESIDERIO IMPIANTI S.R.L.</td>
                 </tr>
             </table>
             <p class="pdf-footer-contacts">Via I. Golfarelli, 80 - 47122 Forlì - Tel. 0543 724891 - Fax 0543 724895 - E-mail: info@desiderioimpianti.it<br/>Iscr. Reg. Impr. Forlì-Cesena - Codice Fiscale e Partita IVA 03511730404 - R.E.A. n. 303732 - Cap. Soc. € 100.000,00 i.v.</p>
