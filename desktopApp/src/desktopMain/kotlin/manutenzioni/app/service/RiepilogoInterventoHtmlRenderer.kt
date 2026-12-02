@@ -178,13 +178,13 @@ class RiepilogoInterventoHtmlRenderer {
                 }
                 .riepilogo-input-compact {
                     width: 100%;
-                    height: 0.42cm;
-                    line-height: 0.42cm;
+                    height: 0.44cm;
+                    line-height: 0.44cm;
                     border: 0.65pt solid #64748B;
                     background-color: #F8FAFC;
                     padding: 0 3px;
                     font-family: Calibri, Arial, sans-serif;
-                    font-size: 7pt;
+                    font-size: 7.6pt;
                 }
                 .riepilogo-textarea {
                     width: 100%;
@@ -193,7 +193,7 @@ class RiepilogoInterventoHtmlRenderer {
                     background-color: #F8FAFC;
                     padding: 4px 6px;
                     font-family: Calibri, Arial, sans-serif;
-                    font-size: 8pt;
+                    font-size: 8.5pt;
                 }
                 input[type="radio"] {
                     width: 0.28cm;
@@ -249,15 +249,15 @@ class RiepilogoInterventoHtmlRenderer {
                     </tr>
                     <tr style="height: 0.50cm;">
                         <th class="th-col" style="width:5%;">N.</th>
-                        <th class="th-col" style="width:10%;">Cod. / Sigla</th>
-                        <th class="th-col" style="width:25%;">Descrizione Impianto</th>
-                        <th class="th-col" style="width:15%;">Periodicità</th>
+                        <th class="th-col" style="width:9%;">Cod. / Sigla</th>
+                        <th class="th-col" style="width:22%;">Descrizione Impianto</th>
+                        <th class="th-col" style="width:14%;">Periodicità</th>
                         <th class="th-col" style="width:7%;">N. Att.</th>
                         <th class="th-col" style="width:10%;">Foglio 2</th>
                         <th class="th-col" style="width:4%;">OK</th>
                         <th class="th-col" style="width:4%;">OSS</th>
                         <th class="th-col" style="width:4%;">NC</th>
-                        <th class="th-col" style="width:16%;">Note Sintetiche</th>
+                        <th class="th-col" style="width:21%;">Note Sintetiche</th>
                     </tr>
                     $impiantiRows
                 </table>

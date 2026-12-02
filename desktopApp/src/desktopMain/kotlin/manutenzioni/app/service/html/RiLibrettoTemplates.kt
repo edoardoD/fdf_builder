@@ -134,17 +134,17 @@ internal object RiLibrettoTemplates {
                     padding: 0 4px;
                 }
                 .row--data .ri-text-input {
-                    height: 0.42cm;
-                    line-height: 0.42cm;
-                    font-size: 7pt;
-                    padding: 0 2px;
+                    height: 0.46cm;
+                    line-height: 0.46cm;
+                    font-size: 7.5pt;
+                    padding: 0 3px;
                 }
                 .ri-textarea {
                     width: 100%;
                     border: 0.65pt solid #64748B;
                     background-color: #F8FAFC;
                     font-family: Calibri, Arial, sans-serif;
-                    font-size: 8pt;
+                    font-size: 8.5pt;
                     padding: 4px 6px;
                 }
                 /* Stili Tabella Scheda Tecnica (A2 / A3 / B2 / A.4 / B.3) */
