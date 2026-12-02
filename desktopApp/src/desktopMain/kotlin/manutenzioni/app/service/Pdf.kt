@@ -5,7 +5,11 @@ import com.itextpdf.forms.fields.PdfButtonFormField
 import com.itextpdf.forms.fields.properties.CheckBoxType
 import com.itextpdf.html2pdf.ConverterProperties
 import com.itextpdf.html2pdf.HtmlConverter
+import com.itextpdf.kernel.colors.ColorConstants
+import com.itextpdf.kernel.colors.DeviceRgb
 import com.itextpdf.styledxmlparser.resolver.font.BasicFontProvider
+import com.itextpdf.kernel.pdf.PdfArray
+import com.itextpdf.kernel.pdf.PdfDictionary
 import com.itextpdf.kernel.pdf.PdfDocument
 import com.itextpdf.kernel.pdf.PdfName
 import com.itextpdf.kernel.pdf.PdfReader
@@ -78,6 +82,22 @@ open class Pdf(
                                 val isCheckbox = field is PdfButtonFormField && !field.isRadio
                                 if (isCheckbox) {
                                     field.setCheckType(CheckBoxType.CROSS)
+                                    val borderColor = DeviceRgb(0x33, 0x41, 0x55)
+                                    field.childFormAnnotations.forEach { formAnnot ->
+                                        formAnnot.setBorderColor(borderColor)
+                                        formAnnot.setBackgroundColor(ColorConstants.WHITE)
+                                        if (formAnnot.borderWidth <= 0f) {
+                                            formAnnot.setBorderWidth(0.8f)
+                                        }
+                                    }
+                                    field.firstFormAnnotation?.let { firstAnnot ->
+                                        firstAnnot.setBorderColor(borderColor)
+                                        firstAnnot.setBackgroundColor(ColorConstants.WHITE)
+                                        if (firstAnnot.borderWidth <= 0f) {
+                                            firstAnnot.setBorderWidth(0.8f)
+                                        }
+                                    }
+                                    field.regenerateField()
                                 }
 
                                 for (widget in field.widgets) {
@@ -86,6 +106,14 @@ open class Pdf(
                                     widget.resetFlag(PdfAnnotation.HIDDEN)
                                     widget.resetFlag(PdfAnnotation.NO_VIEW)
 
+                                    if (isCheckbox) {
+                                        val mk = widget.appearanceCharacteristics ?: PdfDictionary().also {
+                                            widget.setAppearanceCharacteristics(it)
+                                        }
+                                        mk.put(PdfName.BC, PdfArray(floatArrayOf(0.2f, 0.255f, 0.333f)))
+                                        mk.put(PdfName.BG, PdfArray(floatArrayOf(1f, 1f, 1f)))
+                                    }
+
                                     // Rimuove i bordi interni predefiniti dalle caselle di testo per integrarle con i bordi della tabella HTML,
                                     // preservando invece bordi e indicatori grafici di radio button e checkbox.
                                     if (field !is PdfButtonFormField) {
@@ -93,10 +121,6 @@ open class Pdf(
                                         widget.pdfObject.remove(PdfName.Border)
                                         widget.pdfObject.remove(PdfName.C)
                                     }
-                                }
-
-                                if (isCheckbox) {
-                                    field.regenerateField()
                                 }
                             }
 

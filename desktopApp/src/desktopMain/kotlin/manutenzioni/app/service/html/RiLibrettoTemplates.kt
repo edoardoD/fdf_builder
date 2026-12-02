@@ -119,14 +119,27 @@ internal object RiLibrettoTemplates {
                 }
                 .ri-text-input {
                     width: 100%;
-                    height: 0.40cm;
-                    line-height: 0.40cm;
-                    border: none;
-                    outline: none;
-                    background: transparent;
+                    height: 0.44cm;
+                    line-height: 0.44cm;
+                    border: 0.65pt solid #64748B;
+                    background-color: #F8FAFC;
                     font-family: Calibri, Arial, sans-serif;
                     font-size: 8.2pt;
+                    padding: 0 4px;
+                }
+                .row--data .ri-text-input {
+                    height: 0.36cm;
+                    line-height: 0.36cm;
+                    font-size: 6.8pt;
                     padding: 0 2px;
+                }
+                .ri-textarea {
+                    width: 100%;
+                    border: 0.65pt solid #64748B;
+                    background-color: #F8FAFC;
+                    font-family: Calibri, Arial, sans-serif;
+                    font-size: 7.8pt;
+                    padding: 3px 5px;
                 }
                 /* Stili Tabella Scheda Tecnica (A2 / A3 / B2 / A.4 / B.3) */
                 .cell--title {
@@ -208,10 +221,12 @@ internal object RiLibrettoTemplates {
                     margin: 0;
                 }
                 .ri-chk {
-                    width: 0.28cm;
-                    height: 0.28cm;
+                    width: 0.30cm;
+                    height: 0.30cm;
+                    border: 0.8pt solid #1E293B;
+                    background-color: #FFFFFF;
                     vertical-align: middle;
-                    margin: 0 2px 0 0;
+                    margin: 0 3px 0 0;
                 }
                 .ri-chk-label {
                     display: inline-block;

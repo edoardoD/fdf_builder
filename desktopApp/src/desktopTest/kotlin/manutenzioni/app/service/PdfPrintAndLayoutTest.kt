@@ -293,6 +293,19 @@ class PdfPrintAndLayoutTest {
                 // Verifica che 'Presa in Carico Manutenzione' e 'Lista componenti Si' siano pre-spuntate
                 assertTrue((form.getField("ri_RI_tipo_verifica_presa_carico").valueAsString ?: "").isNotBlank())
                 assertFalse(form.getField("ri_RI_tipo_verifica_presa_carico").valueAsString.equals("Off", ignoreCase = true))
+
+                // Verifica contorno visibile su checkbox (anche non spuntate) e input testuali
+                assertTrue(html.contains(".ri-text-input") && html.contains("border: 0.65pt solid #64748B"))
+                assertTrue(html.contains(".ri-textarea") && html.contains("border: 0.65pt solid #64748B"))
+                val uncheckedWidget = form.getField("ri_RI_tipo_verifica_iniziale").widgets.first()
+                val mkDict = uncheckedWidget.appearanceCharacteristics
+                assertNotNull(mkDict?.get(com.itextpdf.kernel.pdf.PdfName.BC), "I checkbox non spuntati devono avere un colore bordo visibile (MK/BC)")
+                assertTrue((uncheckedWidget.borderStyle?.getAsNumber(com.itextpdf.kernel.pdf.PdfName.W)?.floatValue() ?: 0f) > 0f, "I checkbox devono avere spessore bordo > 0")
+                val offStream = uncheckedWidget.getAppearanceObject(com.itextpdf.kernel.pdf.PdfName.N)
+                    ?.getAsStream(com.itextpdf.kernel.pdf.PdfName("Off"))
+                assertNotNull(offStream, "Il checkbox non spuntato deve avere lo stream AP/N/Off generato")
+                val offContent = String(offStream.bytes, Charsets.US_ASCII)
+                assertTrue(offContent.contains("rg") && offContent.contains("re"), "Lo stream Off deve disegnare il rettangolo visibile del checkbox")
             }
         } finally {
             pdfFile.delete()
