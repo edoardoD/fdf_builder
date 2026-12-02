@@ -34,10 +34,6 @@ class RiLibrettoHtmlBuilder(
             loadResourceAsDataUri("templateLibretto_RI.fld/image001.jpg", "desktopApp/src/desktopMain/resources/templateLibretto_RI.fld/image001.jpg")
         }
 
-        private val cachedFooterDataUri: String? by lazy {
-            loadResourceAsDataUri("templateLibretto_RI.fld/image002.jpg", "desktopApp/src/desktopMain/resources/templateLibretto_RI.fld/image002.jpg")
-        }
-
         private fun loadResourceAsDataUri(classpathPath: String, fallbackFilePath: String): String? {
             return try {
                 val bytes = RiLibrettoHtmlBuilder::class.java.classLoader
@@ -68,13 +64,13 @@ class RiLibrettoHtmlBuilder(
             )
 
         val isInizialeA = ri.tipoVerbale == TipoVerbaleRi.VERIFICA_INIZIALE_A
+        val titoloVerbale = if (isInizialeA) {
+            "VERBALE PRESA IN CARICO - VERIFICA INIZIALE E CHECKLIST DOCUMENTALE"
+        } else {
+            "VERBALE VERIFICA PERIODICA E CHECKLIST DOCUMENTALE"
+        }
         val componentSheets = attachmentRegistry.getProvidersFor(ri)
             .flatMap { it.buildSheetsData(ri, Uni11224RiCatalog.FREQUENZA_SEMESTRALE, context.clienteNome) }
-
-        // Calcolo numero totale di pagine del libretto:
-        // Pagina 1 (A1/B1) + Liste di riscontro (B2 = 1 oppure A2+A3 = 2) + opzionale ASD (1) + fogli componenti + 3 pagine finali (Esito, NC/Scadenze, Clausole/Firme)
-        val checklistPagesCount = (if (isInizialeA) 2 else 1) + (if (ri.hasAsd) 1 else 0)
-        val totalPages = 1 + checklistPagesCount + componentSheets.size + 3
 
         val firmaTecnicoHtml = signatureRenderer.renderSignatureHtml(context.firmaTecnicoBase64)
         val firmaClienteHtml = if (context.firmaClienteBase64 != null) {
@@ -95,18 +91,20 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine("""</head>""")
         sb.appendLine("""<body>""")
         sb.appendLine("""    <form>""")
-
-        var currentPage = 1
+        sb.appendLine(
+            PdfFooterHtmlBuilder.runningFooterHtml(
+                documentTitle = "${ri.codIntervento} — $titoloVerbale"
+            )
+        )
 
         // 1. PAGINA 1: A1 / B1 - ANAGRAFICA E IDENTIFICAZIONE DEL SISTEMA & CHECKLIST DOCUMENTALE
         appendPage1AnagraficaEDocumenti(
             sb = sb,
             ri = ri,
             context = context,
+            titoloVerbale = titoloVerbale,
             isInizialeA = isInizialeA,
-            hasComponentChecklist = componentSheets.isNotEmpty(),
-            pageNumber = currentPage++,
-            totalPages = totalPages
+            hasComponentChecklist = componentSheets.isNotEmpty()
         )
 
         // 2. PAGINE LISTE DI RISCONTRO (A2 + A3 oppure B2)
@@ -119,9 +117,7 @@ class RiLibrettoHtmlBuilder(
                 attivitaList = Uni11224RiCatalog.LISTA_A2_VERIFICHE_PRELIMINARI,
                 fieldPrefix = "a2",
                 firmaTecnicoHtml = firmaTecnicoHtml,
-                asdHeaderConfig = null,
-                pageNumber = currentPage++,
-                totalPages = totalPages
+                asdHeaderConfig = null
             )
             val a3Attivita = context.attivita.takeIf { it.size == Uni11224RiCatalog.LISTA_A3_CONTROLLI_SISTEMA.size }
                 ?: Uni11224RiCatalog.LISTA_A3_CONTROLLI_SISTEMA
@@ -133,9 +129,7 @@ class RiLibrettoHtmlBuilder(
                 attivitaList = a3Attivita,
                 fieldPrefix = "",
                 firmaTecnicoHtml = firmaTecnicoHtml,
-                asdHeaderConfig = null,
-                pageNumber = currentPage++,
-                totalPages = totalPages
+                asdHeaderConfig = null
             )
         } else {
             val b2Attivita = context.attivita.takeIf {
@@ -150,9 +144,7 @@ class RiLibrettoHtmlBuilder(
                 attivitaList = b2Attivita,
                 fieldPrefix = "",
                 firmaTecnicoHtml = firmaTecnicoHtml,
-                asdHeaderConfig = null,
-                pageNumber = currentPage++,
-                totalPages = totalPages
+                asdHeaderConfig = null
             )
         }
 
@@ -170,9 +162,7 @@ class RiLibrettoHtmlBuilder(
                 asdHeaderConfig = AsdHeaderConfig(
                     classeSensibilita = ri.classeSensibilitaAsd,
                     tempoMaxTrasporto = ri.tempoMaxTrasportoAsd
-                ),
-                pageNumber = currentPage++,
-                totalPages = totalPages
+                )
             )
         }
 
@@ -189,23 +179,18 @@ class RiLibrettoHtmlBuilder(
                     dataInizioContratto = context.dataInizioContratto
                 )
             )
-            currentPage++
         }
 
         // 5. PAGINA ESITO DELLE VERIFICHE (SEZIONE 2 — OPZIONI A / B / C)
         appendPageEsitoVerifiche(
             sb = sb,
-            codImpianto = ri.codIntervento,
-            pageNumber = currentPage++,
-            totalPages = totalPages
+            codImpianto = ri.codIntervento
         )
 
         // 6. PAGINA REGISTRO NON CONFORMITÀ (NC-1..NC-7) & SEZIONE 3 PROSPETTO SCADENZE
         appendPageRegistroNcEScadenze(
             sb = sb,
-            codImpianto = ri.codIntervento,
-            pageNumber = currentPage++,
-            totalPages = totalPages
+            codImpianto = ri.codIntervento
         )
 
         // 7. PAGINA SEZIONE 4 CLAUSOLE GENERALI & SEZIONE 5 SOTTOSCRIZIONE FORMALE
@@ -214,9 +199,7 @@ class RiLibrettoHtmlBuilder(
             ri = ri,
             context = context,
             firmaTecnicoHtml = firmaTecnicoHtml,
-            firmaClienteHtml = firmaClienteHtml,
-            pageNumber = currentPage,
-            totalPages = totalPages
+            firmaClienteHtml = firmaClienteHtml
         )
 
         sb.appendLine("""    </form>""")
@@ -234,10 +217,7 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine(
             """
             <style>
-                @page {
-                    size: A4 portrait;
-                    margin: 0.45cm 0.5cm;
-                }
+                ${PdfFooterHtmlBuilder.sharedPageAndFooterCss()}
                 * {
                     margin: 0;
                     padding: 0;
@@ -410,6 +390,17 @@ class RiLibrettoHtmlBuilder(
                     height: 0.28cm;
                     margin: 0;
                 }
+                .ri-chk {
+                    width: 0.28cm;
+                    height: 0.28cm;
+                    vertical-align: middle;
+                    margin: 0 2px 0 0;
+                }
+                .ri-chk-label {
+                    display: inline-block;
+                    vertical-align: middle;
+                    margin-right: 6px;
+                }
             </style>
             """.trimIndent()
         )
@@ -426,26 +417,18 @@ class RiLibrettoHtmlBuilder(
         }
     }
 
-    private fun appendPageFooterBanner(sb: StringBuilder, pageNumber: Int, totalPages: Int) {
-        sb.appendLine("""            <div style="margin-top: 0.20cm; text-align: center;">""")
-        sb.appendLine("""                <p style="font-size: 8pt; color: #333333; margin-bottom: 2px;">$pageNumber di $totalPages</p>""")
-        val footerUri = cachedFooterDataUri
-        if (footerUri != null) {
-            sb.appendLine("""                <img src="$footerUri" alt="Desiderio Impianti Footer" style="width: 13.5cm; height: 0.85cm; object-fit: contain;" />""")
-        } else {
-            sb.appendLine("""                <p style="font-size: 6.5pt; color: #555555;">DESIDERIO IMPIANTI S.R.L. — Via I. Golfarelli, 80 - 47122 Forlì - info@desiderioimpianti.it</p>""")
-        }
-        sb.appendLine("""            </div>""")
+    private fun riCheckbox(name: String, label: String, checked: Boolean = false): String {
+        val checkedAttr = if (checked) """ checked="checked"""" else ""
+        return """<label class="ri-chk-label"><input type="checkbox" class="ri-chk" name="$name" id="$name" value="X"$checkedAttr /> ${escapeHtml(label)}</label>"""
     }
 
     private fun appendPage1AnagraficaEDocumenti(
         sb: StringBuilder,
         ri: RilevazioneAntincendio,
         context: HtmlRenderContext,
+        titoloVerbale: String,
         isInizialeA: Boolean,
-        hasComponentChecklist: Boolean,
-        pageNumber: Int,
-        totalPages: Int
+        hasComponentChecklist: Boolean
     ) {
         val cod = escapeHtml(ri.codIntervento)
         val clienteText = escapeHtml(context.clienteNome?.takeIf { it.isNotBlank() } ?: "")
@@ -454,11 +437,6 @@ class RiLibrettoHtmlBuilder(
         val manutentoreText = escapeHtml(context.nomeManutentore?.takeIf { it.isNotBlank() } ?: "")
         val localiText = escapeHtml(ri.localiProtetti?.takeIf { it.isNotBlank() } ?: "")
 
-        val titoloVerbale = if (isInizialeA) {
-            "VERBALE VERIFICA INIZIALE E CHECKLIST DOCUMENTALE"
-        } else {
-            "VERBALE VERIFICA PERIODICA E CHECKLIST DOCUMENTALE"
-        }
         val codiceSezione = if (isInizialeA) "A1" else "B1"
 
         val markConv = if (ri.architettura == ArchitetturaImpiantoRi.CONVENZIONALE) "[X]" else "[  ]"
@@ -476,8 +454,6 @@ class RiLibrettoHtmlBuilder(
         val markEsecIndustriale = if (ri.tipoEsecuzione == TipoEsecuzioneRi.INDUSTRIALE_DEPOSITO) "[X]" else "[  ]"
         val markEsecAtex = if (ri.tipoEsecuzione == TipoEsecuzioneRi.ATEX) "[X]" else "[  ]"
 
-        val markListaCompSi = if (hasComponentChecklist) "[X]" else "[  ]"
-        val markListaCompNo = if (!hasComponentChecklist) "[  ]" else "[  ]"
         val notaListaComp = if (hasComponentChecklist) {
             "Allegato Elenco Componenti (${ri.listaDispositivi.size} disp.)"
         } else ""
@@ -485,7 +461,7 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine("""        <div class="ri-page">""")
         appendPageHeaderLogo(sb)
         sb.appendLine("""            <p style="font-size: 12.5pt; font-weight: bold; color: #1B365D; margin-bottom: 2px;">IMPIANTI DI RIVELAZIONE E SEGNALAZIONE INCENDI (IRAI)</p>""")
-        sb.appendLine("""            <p style="font-size: 12pt; font-weight: bold; color: #0F2D5A; margin-bottom: 2px;">$titoloVerbale</p>""")
+        sb.appendLine("""            <p style="font-size: 12pt; font-weight: bold; color: #0F2D5A; margin-bottom: 2px;">${escapeHtml(titoloVerbale)}</p>""")
         sb.appendLine("""            <p style="font-size: 8.5pt; font-style: italic; color: #505050; margin-bottom: 0.25cm;">Modulistica Operativa Conforme UNI 11224:2026 e UNI 9795:2021 - Appendici A/B (Controllo Iniziale / Presa in Carico / Verifica Periodica)</p>""")
 
         sb.appendLine("""            <p class="ri-section-heading">${codiceSezione}-ANAGRAFICA E IDENTIFICAZIONE DEL SISTEMA</p>""")
@@ -495,8 +471,8 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine("""                <tr><td class="ri-anagrafica-label">Indirizzo e Sede Legale:</td><td class="ri-anagrafica-value"><input type="text" class="ri-text-input" name="ri_${cod}_sede_legale" value="$cantiereText" /></td></tr>""")
         sb.appendLine("""                <tr><td class="ri-anagrafica-label">Responsabile del Sistema / Datore di Lavoro:</td><td class="ri-anagrafica-value"><input type="text" class="ri-text-input" name="ri_${cod}_responsabile" value="$responsabileText" /></td></tr>""")
         sb.appendLine("""                <tr><td class="ri-anagrafica-label">Impresa Manutentrice Incaricata:</td><td class="ri-anagrafica-value"><strong>Desiderio Impianti S.r.l.</strong></td></tr>""")
-        sb.appendLine("""                <tr><td class="ri-anagrafica-label">Abilitazione D.M. 37/08 (Lettera g):</td><td class="ri-anagrafica-value">[X] Sì &nbsp;&nbsp; [  ] No &nbsp;—&nbsp; N° Iscrizione CCIAA/Albo: <strong>03511730404 / R.E.A. 303732</strong></td></tr>""")
-        sb.appendLine("""                <tr><td class="ri-anagrafica-label">Tecnico Manutentore Qualificato (D.M. 1/09/2021):</td><td class="ri-anagrafica-value">Nome e Cognome: <strong>${if (manutentoreText.isNotEmpty()) manutentoreText else "_________________________________________"}</strong></td></tr>""")
+        sb.appendLine("""                <tr><td class="ri-anagrafica-label">Abilitazione D.M. 37/08 (Lettera g):</td><td class="ri-anagrafica-value">${riCheckbox("ri_${cod}_dm3708_si", "Sì", checked = true)} ${riCheckbox("ri_${cod}_dm3708_no", "No")} &nbsp;—&nbsp; N° Iscrizione CCIAA/Albo: <strong>03511730404 / R.E.A. 303732</strong></td></tr>""")
+        sb.appendLine("""                <tr><td class="ri-anagrafica-label">Tecnico Manutentore Qualificato (D.M. 1/09/2021):</td><td class="ri-anagrafica-value"><input type="text" class="ri-text-input" name="ri_${cod}_tecnico_qualificato" value="$manutentoreText" placeholder="Nome e cognome tecnico qualificato" /></td></tr>""")
         sb.appendLine("""                <tr><td class="ri-anagrafica-label">Tipologia Impianto Rivelazione Incendi:</td><td class="ri-anagrafica-value"><strong>$markConv Convenzionale &nbsp;&nbsp; $markInd Indirizzato &nbsp;&nbsp; $markAsd ASD (Aspirazione) &nbsp;&nbsp; $markRadio Radio &nbsp;&nbsp; $markEvac EVAC</strong></td></tr>""")
         sb.appendLine("""                <tr><td class="ri-anagrafica-label">Estensione della Protezione Impianto:</td><td class="ri-anagrafica-value"><strong>$markTotale Totale dell'edificio &nbsp;&nbsp; $markParziale Parziale (Locali protetti: $localiDisplay )</strong></td></tr>""")
         sb.appendLine("""            </table>""")
@@ -508,16 +484,16 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine("""                    <th class="ri-navy-th" style="width: 7.00cm;">ESECUZIONE</th>""")
         sb.appendLine("""                </tr>""")
         sb.appendLine("""                <tr>""")
-        sb.appendLine("""                    <td class="ri-grid-td" style="vertical-align: top; line-height: 1.45;">""")
+        sb.appendLine("""                    <td class="ri-grid-td" style="vertical-align: top; line-height: 1.55;">""")
         if (isInizialeA) {
-            sb.appendLine("""                        <p>[  ] Controllo Iniziale Nuova Consegna</p>""")
-            sb.appendLine("""                        <p>[X] Presa in Carico Manutenzione</p>""")
-            sb.appendLine("""                        <p>[  ] Sistema Modificato / Integrato</p>""")
-            sb.appendLine("""                        <p>[  ] Verifica Generale 12ennale</p>""")
+            sb.appendLine("""                        <p>${riCheckbox("ri_${cod}_tipo_verifica_iniziale", "Controllo Iniziale Nuova Consegna")}</p>""")
+            sb.appendLine("""                        <p>${riCheckbox("ri_${cod}_tipo_verifica_presa_carico", "Presa in Carico Manutenzione", checked = true)}</p>""")
+            sb.appendLine("""                        <p>${riCheckbox("ri_${cod}_tipo_verifica_modificato", "Sistema Modificato / Integrato")}</p>""")
+            sb.appendLine("""                        <p>${riCheckbox("ri_${cod}_tipo_verifica_12ennale", "Verifica Generale 12ennale")}</p>""")
         } else {
-            sb.appendLine("""                        <p>[X] Verifica Periodica</p>""")
-            sb.appendLine("""                        <p>[  ] Manutenzione ordinaria</p>""")
-            sb.appendLine("""                        <p>[  ] Manutenzione straordinaria</p>""")
+            sb.appendLine("""                        <p>${riCheckbox("ri_${cod}_tipo_verifica_periodica", "Verifica Periodica", checked = true)}</p>""")
+            sb.appendLine("""                        <p>${riCheckbox("ri_${cod}_tipo_verifica_ordinaria", "Manutenzione ordinaria")}</p>""")
+            sb.appendLine("""                        <p>${riCheckbox("ri_${cod}_tipo_verifica_straordinaria", "Manutenzione straordinaria")}</p>""")
         }
         sb.appendLine("""                    </td>""")
         sb.appendLine("""                    <td class="ri-grid-td" style="vertical-align: top; line-height: 1.45;">""")
@@ -538,20 +514,35 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine("""                    <th class="ri-navy-th" style="width: 6.20cm;">Identificativo / Note</th>""")
         sb.appendLine("""                </tr>""")
 
-        val documenti = listOf(
-            Triple("Disegni di Progetto Esecutivo / As-Built e Schemi Elettrici", "[  ] Sì  [  ] No", ""),
-            Triple("Planimetrie con Posizione Rivelatori, Pulsanti e Segnalatori", "[  ] Sì  [  ] No", ""),
-            Triple("Calcolo Flussometrico e Dimensionamento Rete ASD (se applicabile)", if (ri.hasAsd) "[  ] Sì  [  ] No" else "[  ] Sì  [X] No", if (ri.hasAsd) "" else "Non applicabile"),
-            Triple("Dichiarazione di Conformità (DiCo ai sensi D.M. 37/2008) / DiRi", "[  ] Sì  [  ] No", ""),
-            Triple("Manuale d'Uso e Manutenzione dell'Impianto e dei Componenti", "[  ] Sì  [  ] No", ""),
-            Triple("Lista di controllo dettagliata di tutti i componenti del sistema", "$markListaCompSi Sì  $markListaCompNo No", notaListaComp)
+        data class DocChecklistRow(
+            val label: String,
+            val preCheckSi: Boolean = false,
+            val preCheckNo: Boolean = false,
+            val notaDefault: String = ""
         )
-        documenti.forEachIndexed { idx, (docLabel, statoDefault, notaDefault) ->
+        val documenti = listOf(
+            DocChecklistRow("Disegni di Progetto Esecutivo / As-Built e Schemi Elettrici"),
+            DocChecklistRow("Planimetrie con Posizione Rivelatori, Pulsanti e Segnalatori"),
+            DocChecklistRow(
+                label = "Calcolo Flussometrico e Dimensionamento Rete ASD (se applicabile)",
+                preCheckNo = !ri.hasAsd,
+                notaDefault = if (ri.hasAsd) "" else "Non applicabile"
+            ),
+            DocChecklistRow("Dichiarazione di Conformità (DiCo ai sensi D.M. 37/2008) / DiRi"),
+            DocChecklistRow("Manuale d'Uso e Manutenzione dell'Impianto e dei Componenti"),
+            DocChecklistRow(
+                label = "Lista di controllo dettagliata di tutti i componenti del sistema",
+                preCheckSi = hasComponentChecklist,
+                notaDefault = notaListaComp
+            )
+        )
+        documenti.forEachIndexed { idx, row ->
             val docIdx = idx + 1
+            val statoCheckboxes = "${riCheckbox("ri_${cod}_doc_si_$docIdx", "Sì", checked = row.preCheckSi)} ${riCheckbox("ri_${cod}_doc_no_$docIdx", "No", checked = row.preCheckNo)}"
             sb.appendLine("""                <tr>""")
-            sb.appendLine("""                    <td class="ri-grid-td">${escapeHtml(docLabel)}</td>""")
-            sb.appendLine("""                    <td class="ri-grid-td" style="text-align: center;"><strong>$statoDefault</strong></td>""")
-            sb.appendLine("""                    <td class="ri-grid-td"><input type="text" class="ri-text-input" name="ri_${cod}_doc_note_$docIdx" value="${escapeHtml(notaDefault)}" /></td>""")
+            sb.appendLine("""                    <td class="ri-grid-td">${escapeHtml(row.label)}</td>""")
+            sb.appendLine("""                    <td class="ri-grid-td" style="text-align: center;"><strong>$statoCheckboxes</strong></td>""")
+            sb.appendLine("""                    <td class="ri-grid-td"><input type="text" class="ri-text-input" name="ri_${cod}_doc_note_$docIdx" value="${escapeHtml(row.notaDefault)}" /></td>""")
             sb.appendLine("""                </tr>""")
         }
         sb.appendLine("""            </table>""")
@@ -570,13 +561,12 @@ class RiLibrettoHtmlBuilder(
             sb.appendLine("""                    <td class="ri-grid-td" style="text-align: center;"><strong>[X]</strong></td>""")
             sb.appendLine("""                    <td class="ri-grid-td">Visivo e Documentale</td>""")
             sb.appendLine("""                    <td class="ri-grid-td">Controllo della disponibilità delle parti di ricambio</td>""")
-            sb.appendLine("""                    <td class="ri-grid-td" style="text-align: center;">[  ] Pos &nbsp; [  ] Neg</td>""")
+            sb.appendLine("""                    <td class="ri-grid-td" style="text-align: center;">${riCheckbox("ri_${cod}_ricambi_pos", "Pos")} ${riCheckbox("ri_${cod}_ricambi_neg", "Neg")}</td>""")
             sb.appendLine("""                    <td class="ri-grid-td"><input type="text" class="ri-text-input" name="ri_${cod}_ricambi_note" value="" /></td>""")
             sb.appendLine("""                </tr>""")
             sb.appendLine("""            </table>""")
         }
 
-        appendPageFooterBanner(sb, pageNumber, totalPages)
         sb.appendLine("""        </div>""")
     }
 
@@ -588,9 +578,7 @@ class RiLibrettoHtmlBuilder(
         attivitaList: List<Attivita>,
         fieldPrefix: String,
         firmaTecnicoHtml: String,
-        asdHeaderConfig: AsdHeaderConfig?,
-        pageNumber: Int,
-        totalPages: Int
+        asdHeaderConfig: AsdHeaderConfig?
     ) {
         val cod = escapeHtml(ri.codIntervento)
         val pfx = if (fieldPrefix.isNotEmpty()) "${fieldPrefix}_" else ""
@@ -675,15 +663,15 @@ class RiLibrettoHtmlBuilder(
 
         // Barra opzionale per Prospetto A.4 / B.3 (Sistemi ASD)
         if (asdHeaderConfig != null) {
-            val mA = if (asdHeaderConfig.classeSensibilita == ClasseSensibilitaAsd.CLASSE_A) "[X]" else "[  ]"
-            val mB = if (asdHeaderConfig.classeSensibilita == ClasseSensibilitaAsd.CLASSE_B) "[X]" else "[  ]"
-            val mC = if (asdHeaderConfig.classeSensibilita == ClasseSensibilitaAsd.CLASSE_C) "[X]" else "[  ]"
-            val t60 = if (asdHeaderConfig.tempoMaxTrasporto == TempoTrasportoAsd.MAX_60S) "[X]" else "[  ]"
-            val t90 = if (asdHeaderConfig.tempoMaxTrasporto == TempoTrasportoAsd.MAX_90S) "[X]" else "[  ]"
-            val t120 = if (asdHeaderConfig.tempoMaxTrasporto == TempoTrasportoAsd.MAX_120S) "[X]" else "[  ]"
+            val chkA = riCheckbox("ri_${cod}_${pfx}classe_a", "Classe A", asdHeaderConfig.classeSensibilita == ClasseSensibilitaAsd.CLASSE_A)
+            val chkB = riCheckbox("ri_${cod}_${pfx}classe_b", "Classe B", asdHeaderConfig.classeSensibilita == ClasseSensibilitaAsd.CLASSE_B)
+            val chkC = riCheckbox("ri_${cod}_${pfx}classe_c", "Classe C", asdHeaderConfig.classeSensibilita == ClasseSensibilitaAsd.CLASSE_C)
+            val chkT60 = riCheckbox("ri_${cod}_${pfx}t60", "≤ 60 s", asdHeaderConfig.tempoMaxTrasporto == TempoTrasportoAsd.MAX_60S)
+            val chkT90 = riCheckbox("ri_${cod}_${pfx}t90", "≤ 90 s", asdHeaderConfig.tempoMaxTrasporto == TempoTrasportoAsd.MAX_90S)
+            val chkT120 = riCheckbox("ri_${cod}_${pfx}t120", "≤ 120 s", asdHeaderConfig.tempoMaxTrasporto == TempoTrasportoAsd.MAX_120S)
             sb.appendLine("""                    <tr>""")
             sb.appendLine("""                        <td colspan="12" style="background-color: #eef3fb; border: 0.0133cm solid #000; font-size: 7.5pt; font-weight: bold; text-align: center; padding: 3px 6px;">""")
-            sb.appendLine("""                            Classe di Sensibilità ASD: &nbsp; $mA Classe A &nbsp; $mB Classe B &nbsp; $mC Classe C &nbsp;&nbsp; | &nbsp;&nbsp; Tempo Max Trasporto Richiesto: &nbsp; $t60 ≤ 60 s &nbsp; $t90 ≤ 90 s &nbsp; $t120 ≤ 120 s""")
+            sb.appendLine("""                            Classe di Sensibilità ASD: &nbsp; $chkA $chkB $chkC &nbsp;&nbsp; | &nbsp;&nbsp; Tempo Max Trasporto Richiesto: &nbsp; $chkT60 $chkT90 $chkT120""")
             sb.appendLine("""                        </td>""")
             sb.appendLine("""                    </tr>""")
         }
@@ -776,16 +764,12 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine("""                    </tr>""")
         sb.appendLine("""                </tfoot>""")
         sb.appendLine("""            </table>""")
-
-        appendPageFooterBanner(sb, pageNumber, totalPages)
         sb.appendLine("""        </div>""")
     }
 
     private fun appendPageEsitoVerifiche(
         sb: StringBuilder,
-        codImpianto: String,
-        pageNumber: Int,
-        totalPages: Int
+        codImpianto: String
     ) {
         val cod = escapeHtml(codImpianto)
         sb.appendLine("""        <div class="ri-page ri-page-break">""")
@@ -805,9 +789,10 @@ class RiLibrettoHtmlBuilder(
         )
         quesiti.forEachIndexed { idx, domanda ->
             val qNum = idx + 1
+            val qCheckboxes = "${riCheckbox("ri_${cod}_quesito_si_$qNum", "Sì")} ${riCheckbox("ri_${cod}_quesito_no_$qNum", "No")}"
             sb.appendLine("""                <tr>""")
             sb.appendLine("""                    <td class="ri-grid-td">$domanda</td>""")
-            sb.appendLine("""                    <td class="ri-grid-td" style="text-align: center;">[  ] Sì &nbsp; [  ] No</td>""")
+            sb.appendLine("""                    <td class="ri-grid-td" style="text-align: center;">$qCheckboxes</td>""")
             sb.appendLine("""                    <td class="ri-grid-td"><input type="text" class="ri-text-input" name="ri_${cod}_quesito_note_$qNum" value="" /></td>""")
             sb.appendLine("""                </tr>""")
         }
@@ -824,33 +809,30 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine("""            <table>""")
         sb.appendLine("""                <tr>""")
         sb.appendLine("""                    <td style="background-color: #F0FFF0; padding: 8px 10px; border: 0.5pt solid #C8E6C9;">""")
-        sb.appendLine("""                        <p style="font-size: 9pt; font-weight: bold; color: #006400; margin-bottom: 3px;"><input type="radio" name="ri_${cod}_opzione_esito" value="A" /> [  ] OPZIONE A — ESITO FAVOREVOLE (IMPIANTO CONFORME ED EFFICIENTE)</p>""")
+        sb.appendLine("""                        <p style="font-size: 9pt; font-weight: bold; color: #006400; margin-bottom: 3px;"><input type="radio" name="ri_${cod}_opzione_esito" value="A" /> OPZIONE A — ESITO FAVOREVOLE (IMPIANTO CONFORME ED EFFICIENTE)</p>""")
         sb.appendLine("""                        <p style="font-size: 8.2pt; color: #282828; line-height: 1.25;">A seguito dei controlli visivi, documentali e delle prove funzionali condotte in conformità alla norma UNI 11224:2026, l'impianto è risultato CONFORME E PERFETTAMENTE FUNZIONANTE in ogni sua parte. Non si riscontrano non conformità né guasti. L'impianto si dichiara in stato di piena efficienza operativa ed assoggettabile al regolare ciclo di manutenzione semestrale.</p>""")
         sb.appendLine("""                    </td>""")
         sb.appendLine("""                </tr>""")
         sb.appendLine("""                <tr>""")
         sb.appendLine("""                    <td style="background-color: #FFF4E5; padding: 8px 10px; border: 0.5pt solid #FFE0B2;">""")
-        sb.appendLine("""                        <p style="font-size: 9pt; font-weight: bold; color: #B45000; margin-bottom: 3px;"><input type="radio" name="ri_${cod}_opzione_esito" value="B" /> [  ] OPZIONE B — PRESA IN CARICO CON RISERVA (PRESENZA DI ANOMALIE / NON CONFORMITÀ)</p>""")
+        sb.appendLine("""                        <p style="font-size: 9pt; font-weight: bold; color: #B45000; margin-bottom: 3px;"><input type="radio" name="ri_${cod}_opzione_esito" value="B" /> OPZIONE B — PRESA IN CARICO CON RISERVA (PRESENZA DI ANOMALIE / NON CONFORMITÀ)</p>""")
         sb.appendLine("""                        <p style="font-size: 8.2pt; color: #282828; line-height: 1.25;">A seguito dei controlli eseguiti ai sensi della norma UNI 11224:2026, l'impianto viene preso in carico allo STATO DI FATTO, evidenziando le NON CONFORMITÀ / GUASTI PREESISTENTI dettagliati nella tabella sottostante.<br/>• L'impianto NON può considerarsi in stato di piena efficienza ai fini della sicurezza sul lavoro fino al ripristino delle anomalie.<br/>• L'Impresa Manutentrice viene sollevata da ogni responsabilità per malfunzionamenti o danni derivanti direttamente dai difetti preesistenti segnalati.<br/>• Il Committente si impegna a promuovere tempestivamente gli interventi di ripristino/riparazione prescritti.</p>""")
         sb.appendLine("""                    </td>""")
         sb.appendLine("""                </tr>""")
         sb.appendLine("""                <tr>""")
         sb.appendLine("""                    <td style="background-color: #FFE6E6; padding: 8px 10px; border: 0.5pt solid #FFCDD2;">""")
-        sb.appendLine("""                        <p style="font-size: 9pt; font-weight: bold; color: #960000; margin-bottom: 3px;"><input type="radio" name="ri_${cod}_opzione_esito" value="C" /> [  ] OPZIONE C — COMPONENTI NON PIÙ ASSOGGETTABILI A MANUTENZIONE (Art. 8.1 UNI 11224:2026)</p>""")
+        sb.appendLine("""                        <p style="font-size: 9pt; font-weight: bold; color: #960000; margin-bottom: 3px;"><input type="radio" name="ri_${cod}_opzione_esito" value="C" /> OPZIONE C — COMPONENTI NON PIÙ ASSOGGETTABILI A MANUTENZIONE (Art. 8.1 UNI 11224:2026)</p>""")
         sb.appendLine("""                        <p style="font-size: 8.2pt; color: #282828; line-height: 1.25;">Dalle verifiche preliminari è emersa l'INTROVABILITÀ SUL MERCATO di componenti/ricambi identici o compatibili con i dispositivi installati (es. centrale/schede/rivelatori obsoleti specificati in nota).<br/>Ai sensi dell'art. 8.1 della norma UNI 11224:2026, tali apparecchiature vengono formalmente dichiarate NON PIÙ ASSOGGETTABILI A MANUTENZIONE in caso di futuro guasto o malfunzionamento, rendendosi necessaria la loro sostituzione con tecnologie di nuova generazione.</p>""")
         sb.appendLine("""                    </td>""")
         sb.appendLine("""                </tr>""")
         sb.appendLine("""            </table>""")
 
-        appendPageFooterBanner(sb, pageNumber, totalPages)
         sb.appendLine("""        </div>""")
     }
 
     private fun appendPageRegistroNcEScadenze(
         sb: StringBuilder,
-        codImpianto: String,
-        pageNumber: Int,
-        totalPages: Int
+        codImpianto: String
     ) {
         val cod = escapeHtml(codImpianto)
         sb.appendLine("""        <div class="ri-page ri-page-break">""")
@@ -895,7 +877,6 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine("""            <p style="font-size: 8.2pt; line-height: 1.35;">• Verifica Generale (12° anno): Comporta il controllo preliminare del 100% e l'obbligo di revisione o sostituzione dei rivelatori fumo/fiamma, da completarsi entro 3 anni.</p>""")
         sb.appendLine("""            <p style="font-size: 8.2pt; line-height: 1.35;">• Registrazione obbligatoria: Gli esiti di ciascuna visita devono essere verbalizzati sui Prospetti B.1 e B.2 ed allegati al Registro Antincendio aziendale ex D.Lgs. 81/2008.</p>""")
 
-        appendPageFooterBanner(sb, pageNumber, totalPages)
         sb.appendLine("""        </div>""")
     }
 
@@ -904,9 +885,7 @@ class RiLibrettoHtmlBuilder(
         ri: RilevazioneAntincendio,
         context: HtmlRenderContext,
         firmaTecnicoHtml: String,
-        firmaClienteHtml: String,
-        pageNumber: Int,
-        totalPages: Int
+        firmaClienteHtml: String
     ) {
         val luogoDefault = escapeHtml(context.cantiereNome?.trim().orEmpty())
         val dataDefault = escapeHtml(context.dataIntervento?.trim().orEmpty())
@@ -922,7 +901,7 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine("""            <p style="font-size: 8.5pt; line-height: 1.38; margin-bottom: 14px;">3.4 Il presente servizio manutentivo non sostituisce l'attività di Sorveglianza Ordinaria (UNI 11224 cap. 9), che rimane a carico del personale interno dell'attività per la verifica visiva quotidiana/settimanale dello stato della centrale e dell'assenza di ostacoli davanti ai dispositivi.</p>""")
 
         sb.appendLine("""            <p class="ri-section-heading">5. SOTTOSCRIZIONE FORMALE E CONFERMA DI RICEVUTA</p>""")
-        sb.appendLine("""            <p style="font-size: 8.5pt; line-height: 1.45; margin-bottom: 12px;">Il sottoscritto Responsabile del Sistema dichiara di aver preso visione dei controlli eseguiti, dell'opzione selezionata e di accettare integralmente le relative clausole e prescrizioni. Il presente documento completo di <strong>$totalPages</strong> pagine è letto, confermato e sottoscritto in <strong>${if (luogoDefault.isNotEmpty()) luogoDefault else "__________________"}</strong> il <strong>${if (dataDefault.isNotEmpty()) dataDefault else "__________________"}</strong></p>""")
+        sb.appendLine("""            <p style="font-size: 8.5pt; line-height: 1.45; margin-bottom: 12px;">Il sottoscritto Responsabile del Sistema dichiara di aver preso visione dei controlli eseguiti, dell'opzione selezionata e di accettare integralmente le relative clausole e prescrizioni. Il presente documento è letto, confermato e sottoscritto in <strong>${if (luogoDefault.isNotEmpty()) luogoDefault else "__________________"}</strong> il <strong>${if (dataDefault.isNotEmpty()) dataDefault else "__________________"}</strong></p>""")
 
         sb.appendLine("""            <table>""")
         sb.appendLine("""                <tr>""")
@@ -941,7 +920,6 @@ class RiLibrettoHtmlBuilder(
         sb.appendLine("""                </tr>""")
         sb.appendLine("""            </table>""")
 
-        appendPageFooterBanner(sb, pageNumber, totalPages)
         sb.appendLine("""        </div>""")
     }
 }

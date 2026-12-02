@@ -1,5 +1,6 @@
 package manutenzioni.app.service
 
+import manutenzioni.app.service.html.PdfFooterHtmlBuilder
 import manutenzioni.domain.model.Cantiere
 import manutenzioni.domain.model.Cliente
 import manutenzioni.domain.model.Impianto
@@ -123,10 +124,7 @@ class RiepilogoInterventoHtmlRenderer {
             <meta charset="UTF-8" />
             <title>Foglio di Riepilogo Generale Intervento - $cantiereNome</title>
             <style>
-                @page {
-                    size: A4 portrait;
-                    margin: 0.8cm;
-                }
+                ${PdfFooterHtmlBuilder.sharedPageAndFooterCss(marginTopCm = 0.65, marginSideCm = 0.50)}
                 body {
                     font-family: Calibri, Arial, sans-serif;
                     font-size: 8pt;
@@ -180,6 +178,7 @@ class RiepilogoInterventoHtmlRenderer {
         </head>
         <body>
             <form>
+                ${PdfFooterHtmlBuilder.runningFooterHtml(documentTitle = "RIEPILOGO GENERALE INTERVENTO - $cantiereNome")}
                 <table>
                     <tr>
                         <td colspan="4" class="title-banner">

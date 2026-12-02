@@ -1,15 +1,25 @@
 package manutenzioni.app.service
 
+import com.itextpdf.forms.PdfAcroForm
+import com.itextpdf.forms.fields.PdfButtonFormField
+import com.itextpdf.forms.fields.properties.CheckBoxType
 import com.itextpdf.html2pdf.ConverterProperties
 import com.itextpdf.html2pdf.HtmlConverter
 import com.itextpdf.html2pdf.resolver.font.DefaultFontProvider
 import com.itextpdf.kernel.pdf.PdfDocument
+import com.itextpdf.kernel.pdf.PdfName
+import com.itextpdf.kernel.pdf.PdfReader
+import com.itextpdf.kernel.pdf.PdfVersion
 import com.itextpdf.kernel.pdf.PdfWriter
+import com.itextpdf.kernel.pdf.WriterProperties
+import com.itextpdf.kernel.pdf.annot.PdfAnnotation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import manutenzioni.domain.service.IPdf
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -20,7 +30,7 @@ import java.io.FileOutputStream
 class PdfGenerationException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
 /**
- * Motore iText7 html2pdf con supporto AcroForm interattivi.
+ * Motore iText7 html2pdf con supporto AcroForm interattivi stampabili.
  * Tutte le operazioni di I/O su file e generazione PDF sono confinate rigorosamente a [ioDispatcher].
  */
 open class Pdf(
@@ -43,34 +53,58 @@ open class Pdf(
         pdfFile.parentFile?.mkdirs()
 
         try {
+            val rawPdfBytes = ByteArrayOutputStream()
             FileInputStream(htmlFile).use { htmlInput ->
-                PdfWriter(FileOutputStream(pdfFile)).use { writer ->
-                    val pdfDoc = PdfDocument(writer)
+                val converterProperties = ConverterProperties().apply {
+                    setCreateAcroForm(true)
+                    setFontProvider(DefaultFontProvider(true, true, true))
+                }
+                PdfWriter(rawPdfBytes, WriterProperties().setPdfVersion(PdfVersion.PDF_1_7)).use { rawWriter ->
+                    val rawPdfDoc = PdfDocument(rawWriter)
+                    val document = HtmlConverter.convertToDocument(htmlInput, rawPdfDoc, converterProperties)
+                    document.close()
+                }
+            }
 
-                    val converterProperties = ConverterProperties().apply {
-                        setCreateAcroForm(true)
-                        setFontProvider(DefaultFontProvider(true, true, true))
-                    }
+            // Secondo passaggio in memoria post-layout: a layout concluso tutti i widget AcroForm sono materializzati
+            // e nessuna operazione differita di html2pdf può sovrascrivere i flag di stampa o NeedAppearances.
+            PdfReader(ByteArrayInputStream(rawPdfBytes.toByteArray())).use { reader ->
+                val writerProperties = WriterProperties().setPdfVersion(PdfVersion.PDF_1_7)
+                PdfWriter(FileOutputStream(pdfFile), writerProperties).use { writer ->
+                    PdfDocument(reader, writer).use { pdfDoc ->
+                        val acroForm = PdfAcroForm.getAcroForm(pdfDoc, false)
+                        if (acroForm != null) {
+                            for ((_, field) in acroForm.allFormFields) {
+                                val isCheckbox = field is PdfButtonFormField && !field.isRadio
+                                if (isCheckbox) {
+                                    field.setCheckType(CheckBoxType.CROSS)
+                                }
 
-                    val document = HtmlConverter.convertToDocument(htmlInput, pdfDoc, converterProperties)
-
-                    // Post-processing AcroForm: rimuove i bordi interni predefiniti (BS/Border/C)
-                    // dalle caselle di testo per garantire un'integrazione fluida con i bordi della tabella HTML,
-                    // preservando i pulsanti radio.
-                    val acroForm = com.itextpdf.forms.PdfAcroForm.getAcroForm(pdfDoc, false)
-                    if (acroForm != null) {
-                        for ((_, field) in acroForm.allFormFields) {
-                            if (field !is com.itextpdf.forms.fields.PdfButtonFormField || !field.isRadio) {
                                 for (widget in field.widgets) {
-                                    widget.pdfObject.remove(com.itextpdf.kernel.pdf.PdfName.BS)
-                                    widget.pdfObject.remove(com.itextpdf.kernel.pdf.PdfName.Border)
-                                    widget.pdfObject.remove(com.itextpdf.kernel.pdf.PdfName.C)
+                                    // Flag PRINT obbligatorio (ISO 32000-1 bit 3) per stampare i valori compilati su carta e PDF virtuali
+                                    widget.setFlag(PdfAnnotation.PRINT)
+                                    widget.resetFlag(PdfAnnotation.HIDDEN)
+                                    widget.resetFlag(PdfAnnotation.NO_VIEW)
+
+                                    // Rimuove i bordi interni predefiniti dalle caselle di testo per integrarle con i bordi della tabella HTML,
+                                    // preservando invece bordi e indicatori grafici di radio button e checkbox.
+                                    if (field !is PdfButtonFormField) {
+                                        widget.pdfObject.remove(PdfName.BS)
+                                        widget.pdfObject.remove(PdfName.Border)
+                                        widget.pdfObject.remove(PdfName.C)
+                                    }
+                                }
+
+                                if (isCheckbox) {
+                                    field.regenerateField()
                                 }
                             }
+
+                            // Forza la rigenerazione visiva dei campi alla compilazione/stampa anche nei viewer e driver virtuali (PDFCreator, Preview, Chrome)
+                            acroForm.setNeedAppearances(true)
+                            acroForm.setModified()
                         }
                     }
-
-                    document.close()
                 }
             }
         } catch (e: Exception) {

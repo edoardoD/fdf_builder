@@ -1,5 +1,6 @@
 package manutenzioni.app.service.attachments
 
+import manutenzioni.app.service.html.PdfFooterHtmlBuilder
 import manutenzioni.app.service.html.escapeHtml
 import manutenzioni.domain.model.Periodo
 import manutenzioni.domain.service.attachments.CellTextAlign
@@ -179,9 +180,6 @@ class TechnicalSheetHtmlRenderer {
         }
         sb.appendLine("""                </tbody>""")
         sb.appendLine("""            </table>""")
-
-        // --- Footer ---
-        sb.appendLine("""            <p style="font-size: 6.5pt; color: #555555; margin-top: 0.25cm; text-align: left;">Desiderio Impianti S.r.l. &nbsp;&nbsp;&nbsp; ${escapeHtml(data.footerDocTitle)} - $codSchedaEscaped</p>""")
         sb.appendLine("""        </div>""")
 
         return sb.toString()
@@ -251,6 +249,8 @@ class TechnicalSheetHtmlRenderer {
         dataInizioContratto: String? = null
     ): String {
         val docTitle = sheets.firstOrNull()?.titoloBanner ?: "Allegato Tecnico"
+        val footerTitle = sheets.firstOrNull()?.let { "${it.footerDocTitle} - ${it.codScheda}" } ?: docTitle
+        val runningFooter = PdfFooterHtmlBuilder.runningFooterHtml(documentTitle = footerTitle)
         val bodyContent = sheets.mapIndexed { idx, sheet ->
             render(
                 data = sheet,
@@ -270,10 +270,7 @@ class TechnicalSheetHtmlRenderer {
             <meta charset="UTF-8">
             <title>${escapeHtml(docTitle)}</title>
             <style>
-                @page {
-                    size: A4 portrait;
-                    margin: 0.5cm 0.6cm;
-                }
+                ${PdfFooterHtmlBuilder.sharedPageAndFooterCss()}
                 body {
                     font-family: Arial, Helvetica, sans-serif;
                     margin: 0;
@@ -305,6 +302,7 @@ class TechnicalSheetHtmlRenderer {
         </head>
         <body>
             <form>
+            $runningFooter
             $bodyContent
             </form>
         </body>

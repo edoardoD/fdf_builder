@@ -121,10 +121,18 @@ private class StandardSchedaDocumentProvider(
         attachmentRegistry: TechnicalAttachmentRegistry
     ): String {
         val rawTemplate = context.templateHtml ?: templateLoader.loadTemplate(templatePath)
+        val templateWithFooter = rawTemplate
+            .replace("<!-- PDF_FOOTER_CSS -->", PdfFooterHtmlBuilder.sharedPageAndFooterCss())
+            .replace(
+                "<!-- PDF_RUNNING_FOOTER -->",
+                PdfFooterHtmlBuilder.runningFooterHtml(
+                    documentTitle = "${context.impianto.codIntervento} - ${context.impianto.nomeCompleto}"
+                )
+            )
         val attachmentSummary = attachmentRegistry.getProviderFor(context.impianto)?.buildPremessaSummary(context.impianto)
 
         var html = headerFormatter.formatHeaderAndMetadata(
-            templateHtml = rawTemplate,
+            templateHtml = templateWithFooter,
             context = context,
             attachmentSummary = attachmentSummary
         )
