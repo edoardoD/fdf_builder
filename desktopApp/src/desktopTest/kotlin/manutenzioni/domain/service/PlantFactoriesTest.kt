@@ -60,6 +60,33 @@ class PlantFactoriesTest {
     }
 
     @Test
+    fun `DefaultImpiantoFactory normalize applica switch type su QuadroMQT ed espone selectionBadgeLabel e calendarioDescrizione`() {
+        val factory = DefaultImpiantoFactory()
+        val qmt = QuadroMQT(
+            id = "qmt-norm-1",
+            codIntervento = "QMT",
+            nomeCompleto = "Quadro Media Tensione",
+            tipoInterruttore = MqtSwitchType.ISV,
+            listaAttivita = listOf(Attivita(nAttivita = 5, zona = "Interruttore", descrizione = "Controllo", frequenza = Periodo(TipoPeriodo.A, 1)))
+        )
+
+        val normalized = factory.normalize(qmt)
+        assertIs<QuadroMQT>(normalized)
+        assertEquals("ISV", normalized.listaAttivita.single().zona)
+        assertEquals(1, normalized.listaAttivita.single().nAttivita)
+        assertEquals("Interruttore: ISV", normalized.selectionBadgeLabel)
+
+        val qbt = QuadroBT(
+            id = "qbt-cal-1",
+            codIntervento = "Q",
+            nomeCompleto = "Quadri BT",
+            descrizioneQuadro = "Quadro Pompe",
+            sigla = ""
+        )
+        assertEquals("Quadro Pompe", qbt.calendarioDescrizione)
+    }
+
+    @Test
     fun `DefaultImpiantoFactory supporta estensione OCP con custom provider`() {
         val factory = DefaultImpiantoFactory()
         factory.registerProvider(object : ImpiantoTypeProvider {

@@ -297,14 +297,10 @@ class InteractiveSchedulerCoordinator(
                                 val z = att.zona?.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""
                                 "${idx + 1}. ${att.tipoAttivita}$z: ${att.descrizione} (${att.frequenza.label()})"
                             }
-                            val desc = when (imp) {
-                                is QuadroBT -> if (imp.sigla.isNotBlank()) "${imp.nomeCompleto} (${imp.sigla})" else imp.nomeCompleto
-                                else -> imp.nomeCompleto
-                            }
                             ImpiantoPianificatoSnapshot(
                                 impiantoId = imp.id,
                                 codIntervento = imp.codIntervento,
-                                descrizione = desc,
+                                descrizione = imp.nomeConSigla,
                                 periodicitaScelta = freqPerQuestoImpianto,
                                 numeroAttivitaPreviste = attivita.size,
                                 attivitaDescrizioni = attDesc

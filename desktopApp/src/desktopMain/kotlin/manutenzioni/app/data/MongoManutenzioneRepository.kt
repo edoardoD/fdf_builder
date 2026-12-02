@@ -65,21 +65,7 @@ class MongoManutenzioneRepository(
             if (imp.cantiereId == null) {
                 hasGlobal = true
             }
-            val baseUpdated = imp.copyWithBasicParams(
-                nomeCompleto = impiantoTemplate.nomeCompleto,
-                premessa = impiantoTemplate.premessa,
-                listaAttivita = impiantoTemplate.listaAttivita,
-                listaNormative = impiantoTemplate.listaNormative
-            )
-            val updated = when {
-                baseUpdated is QuadroMQT && baseUpdated.tipoInterruttore != null ->
-                    baseUpdated.withTipoInterruttore(baseUpdated.tipoInterruttore)
-                baseUpdated is RilevazioneAntincendio && imp is RilevazioneAntincendio ->
-                    baseUpdated.copy(
-                        listaDispositivi = imp.listaDispositivi
-                    )
-                else -> baseUpdated
-            }
+            val updated = imp.applyTemplateUpdates(impiantoTemplate)
             salvaImpianto(updated)
         }
         if (!hasGlobal) {

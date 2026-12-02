@@ -48,23 +48,8 @@ class RiepilogoInterventoHtmlRenderer {
         val impiantiRows = StringBuilder()
         impianti.forEachIndexed { idx, imp ->
             val rowNum = idx + 1
-            val codLabel = if (imp is QuadroBT && imp.sigla.isNotBlank()) {
-                "${imp.codIntervento} - ${imp.sigla}"
-            } else {
-                imp.codIntervento
-            }
-            val descLabel = when (imp) {
-                is QuadroBT -> {
-                    val d = imp.descrizioneQuadro.trim()
-                    val s = imp.sigla.trim()
-                    when {
-                        d.isNotEmpty() && s.isNotEmpty() -> "$d ($s)"
-                        d.isNotEmpty() -> d
-                        else -> imp.nomeCompleto
-                    }
-                }
-                else -> imp.nomeCompleto
-            }
+            val codLabel = imp.siglaCartiglio
+            val descLabel = imp.calendarioDescrizione
             val freqs = frequenzeSelezionatePerImpianto[imp.id]?.takeIf { it.isNotEmpty() }?.sortedBy { it.inMesi() }
                 ?: frequenzePerImpianto[imp.id]?.let { listOf(it) }
                 ?: CrossPlantAttivitaResolver.resolveFrequenze(imp, impianti).ifEmpty { listOf(Periodo(TipoPeriodo.A, 1)) }
@@ -73,12 +58,7 @@ class RiepilogoInterventoHtmlRenderer {
             val maxFreq = freqs.maxByOrNull { it.inMesi() } ?: Periodo(TipoPeriodo.A, 1)
             val numAttivita = CrossPlantAttivitaResolver.resolveAttivita(imp, impianti, maxFreq).size
 
-            val allegatoDettaglio = when (imp) {
-                is QuadroBT -> if (imp.listaInterruttori.isNotEmpty()) "Sì (${imp.listaInterruttori.sumOf { it.quantita.coerceAtLeast(1) }} diff.)" else "No"
-                is ImpiantoEmergenza -> if (imp.listaLampade.isNotEmpty()) "Sì (${imp.listaLampade.size} lampade)" else "No"
-                is RilevazioneAntincendio -> if (imp.listaDispositivi.isNotEmpty()) "Sì (${imp.listaDispositivi.size} disp.)" else "No"
-                else -> "No"
-            }
+            val allegatoDettaglio = imp.dettaglioAllegato
 
             val radioGroup = "riepilogo_esito_${rowNum}"
             impiantiRows.appendLine(

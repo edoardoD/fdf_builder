@@ -180,17 +180,17 @@ fun ImpiantoSelectionList(
                             colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colors.primary)
                         )
                     },
-                    trailingContent = if (impianto is QuadroMQT && impianto.tipoInterruttore != null) {
+                    trailingContent = impianto.selectionBadgeLabel?.let { badgeLabel ->
                         {
                             Text(
-                                text = "Interruttore: ${impianto.tipoInterruttore.label}",
+                                text = badgeLabel,
                                 style = MaterialTheme.typography.caption,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colors.primary,
                                 modifier = Modifier.padding(end = 8.dp)
                             )
                         }
-                    } else null,
+                    },
                     onEdit = { onEditImpianto(impianto) },
                     editContentDescription = "Modifica impianto",
                     onDelete = { onDeleteImpianto(impianto) },

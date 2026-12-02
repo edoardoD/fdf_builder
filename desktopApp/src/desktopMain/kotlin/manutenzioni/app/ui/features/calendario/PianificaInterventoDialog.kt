@@ -545,12 +545,7 @@ fun PianificaInterventoDialog(
                                                 ) {
                                                     cantiereImpianti.forEach { imp ->
                                                         val isChecked = imp.id in selectedImpiantiIds
-                                                        val siglaStr = (imp as? QuadroBT)?.sigla?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
-                                                        val extraDettaglio = when (imp) {
-                                                            is QuadroBT -> "${imp.listaInterruttori.size} interruttori"
-                                                            is ImpiantoEmergenza -> "${imp.listaLampade.size} lampade"
-                                                            else -> null
-                                                        }
+                                                        val extraDettaglio = imp.extraDettaglio
 
                                                         Row(
                                                             modifier = Modifier
@@ -599,7 +594,7 @@ fun PianificaInterventoDialog(
 
                                                             Column(modifier = Modifier.weight(1f)) {
                                                                 Text(
-                                                                    text = "${imp.nomeCompleto}$siglaStr",
+                                                                    text = imp.nomeConSigla,
                                                                     fontSize = 11.sp,
                                                                     fontWeight = if (isChecked) FontWeight.SemiBold else FontWeight.Medium,
                                                                     color = Color(0xFF0F172A)

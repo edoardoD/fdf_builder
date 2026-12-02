@@ -111,6 +111,12 @@ sealed class Impianto {
     open val subtipoLabel: String?
         get() = null
 
+    /**
+     * Badge informativo opzionale mostrato nella lista di selezione impianti di cantiere.
+     */
+    open val selectionBadgeLabel: String?
+        get() = null
+
     // ==========================================
     // 2. FOGLIO ALLEGATO (FOGLIO 2+) & COMPONENTI
     // ==========================================
@@ -295,6 +301,7 @@ data class QuadroBT(
             val descPart = descrizioneQuadro.trim()
             return when {
                 descPart.isNotEmpty() && siglaPart.isNotEmpty() -> "$descPart ($siglaPart)"
+                descPart.isNotEmpty() -> descPart
                 siglaPart.isNotEmpty() -> "$nomeCompleto ($siglaPart)"
                 else -> nomeCompleto
             }
@@ -806,6 +813,9 @@ data class QuadroMQT(
 
     override val subtipoLabel: String?
         get() = tipoInterruttore?.let { "Interruttore: ${it.label}" }
+
+    override val selectionBadgeLabel: String?
+        get() = subtipoLabel
 
     override fun formatZonaAttivita(attivita: Attivita): String {
         if (attivita.zona.isNullOrBlank()) return "attività"

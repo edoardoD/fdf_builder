@@ -128,7 +128,14 @@ private class QuadroMqtImpiantoProvider : ImpiantoTypeProvider {
 
     override fun materialize(source: Impianto, numberedAttivita: List<Attivita>): Impianto {
         return if (source is QuadroMQT) {
-            if (numberedAttivita != source.listaAttivita) source.copy(listaAttivita = numberedAttivita) else source
+            val withUpdatedAttivita =
+                if (numberedAttivita != source.listaAttivita) source.copy(listaAttivita = numberedAttivita) else source
+            val effectiveSwitch = withUpdatedAttivita.tipoInterruttore
+            if (effectiveSwitch != null) {
+                withUpdatedAttivita.withTipoInterruttore(effectiveSwitch)
+            } else {
+                withUpdatedAttivita
+            }
         } else {
             QuadroMQT(
                 id = source.id,

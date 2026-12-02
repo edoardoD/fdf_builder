@@ -98,14 +98,11 @@ class ImpiantoSelectionCoordinator(
                 } else att
             }
             if (changed) {
-                val baseUpdated = imp.copyWithBasicParams(listaAttivita = updatedAttivita)
-                val finalUpdated = if (baseUpdated is QuadroMQT && baseUpdated.tipoInterruttore != null) {
-                    baseUpdated.withTipoInterruttore(baseUpdated.tipoInterruttore)
-                } else baseUpdated
+                val updated = imp.copyWithBasicParams(listaAttivita = updatedAttivita)
                 try {
-                    withContext(ioDispatcher) { repository.salvaImpianto(finalUpdated) }
+                    withContext(ioDispatcher) { repository.salvaImpianto(updated) }
                 } catch (_: Exception) {}
-                finalUpdated
+                updated
             } else imp
         }
     }
@@ -333,12 +330,7 @@ class ImpiantoSelectionCoordinator(
     }
 
     fun saveImpianto(impianto: Impianto) {
-        val impiantoNormalizzato = DefaultImpiantoFactory.shared.normalize(impianto)
-        val impiantoToSave = if (impiantoNormalizzato is QuadroMQT && impiantoNormalizzato.tipoInterruttore != null) {
-            impiantoNormalizzato.withTipoInterruttore(impiantoNormalizzato.tipoInterruttore)
-        } else {
-            impiantoNormalizzato
-        }
+        val impiantoToSave = DefaultImpiantoFactory.shared.normalize(impianto)
 
         if (impiantoToSave.id.isBlank()) {
             uiState.update { it.copy(errorMessage = "Il codice intervento è obbligatorio") }
