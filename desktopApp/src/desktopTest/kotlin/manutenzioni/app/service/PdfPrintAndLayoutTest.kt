@@ -138,6 +138,7 @@ class PdfPrintAndLayoutTest {
             )
         )
         val pdfFile = renderToTempPdf(html)
+        assertTrue(html.contains("data:image/jpeg;base64,"), "Anche le schede standard devono includere il logo aziendale in testa")
         try {
             PdfDocument(PdfReader(pdfFile)).use { pdfDoc ->
                 assertEquals(1, pdfDoc.numberOfPages, "La scheda standard 30 righe deve stare su 1 pagina A4")
@@ -207,6 +208,7 @@ class PdfPrintAndLayoutTest {
             cantiereNome = "Sede Test"
         )
         val pdfFile = renderToTempPdf(html)
+        assertTrue(html.contains("data:image/jpeg;base64,"), "Anche le schede standard devono includere il logo aziendale in testa")
         try {
             PdfDocument(PdfReader(pdfFile)).use { pdfDoc ->
                 assertEquals(1, pdfDoc.numberOfPages)
@@ -258,6 +260,7 @@ class PdfPrintAndLayoutTest {
         assertFalse(html.contains("[  ] OPZIONE"), "Non devono restare [  ] testuali ridondanti accanto ai radio esito")
 
         val pdfFile = renderToTempPdf(html)
+        assertTrue(html.contains("data:image/jpeg;base64,"), "Anche le schede standard devono includere il logo aziendale in testa")
         try {
             PdfDocument(PdfReader(pdfFile)).use { pdfDoc ->
                 // Con 42 rivelatori su Loop 1, ELENCO RIL sforerà su più pagine fisiche: il numero di pagina deve apparire su TUTTE!
@@ -330,7 +333,14 @@ class PdfPrintAndLayoutTest {
                 cantiereNome = "Cantiere B"
             )
         )
+        assertTrue(html.contains("#3366FF") && html.contains("#B4C6E7") && html.contains("#D9E1F2"))
+        assertFalse(html.contains("#1B365D"))
+        assertFalse(html.contains("#1F4E78"))
+        assertFalse(html.contains("#2980B9"))
+        assertTrue(html.contains("Verificatore / Manutentore:"))
+        assertTrue(html.contains(">4.1<") && html.contains(">4.4<"))
         val pdfFile = renderToTempPdf(html)
+        assertTrue(html.contains("data:image/jpeg;base64,"), "Anche le schede standard devono includere il logo aziendale in testa")
         try {
             PdfDocument(PdfReader(pdfFile)).use { pdfDoc ->
                 assertAllWidgetsPrintableAndVisible(pdfDoc)
@@ -366,7 +376,11 @@ class PdfPrintAndLayoutTest {
             impianti = listOf(quadro),
             frequenzeSelezionatePerImpianto = mapOf(quadro.id to setOf(Periodo(TipoPeriodo.M, 6)))
         )
+        assertTrue(html.contains("data:image/jpeg;base64,"), "Il riepilogo intervento deve includere il logo aziendale")
+        assertTrue(html.contains("#3366FF") && html.contains("#B4C6E7") && html.contains("#D9E1F2"))
+        assertFalse(html.contains("#1E3A8A"))
         val pdfFile = renderToTempPdf(html)
+        assertTrue(html.contains("data:image/jpeg;base64,"), "Anche le schede standard devono includere il logo aziendale in testa")
         try {
             PdfDocument(PdfReader(pdfFile)).use { pdfDoc ->
                 assertAllWidgetsPrintableAndVisible(pdfDoc)

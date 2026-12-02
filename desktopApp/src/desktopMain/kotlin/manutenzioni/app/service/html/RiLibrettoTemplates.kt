@@ -1,34 +1,8 @@
 package manutenzioni.app.service.html
 
-import java.io.File
-import java.util.Base64
-
 internal object RiLibrettoTemplates {
     const val CHECKLIST_TOTAL_ROWS = 20
     val ESITI_COLUMNS = listOf("P", "PI", "NA", "NP", "VN", "B")
-
-    private val cachedLogoDataUri: String? by lazy {
-        loadResourceAsDataUri(
-            classpathPath = "templateLibretto_RI.fld/image001.jpg",
-            fallbackFilePath = "desktopApp/src/desktopMain/resources/templateLibretto_RI.fld/image001.jpg"
-        )
-    }
-
-    private fun loadResourceAsDataUri(classpathPath: String, fallbackFilePath: String): String? {
-        return try {
-            val bytes = RiLibrettoHtmlBuilder::class.java.classLoader
-                ?.getResourceAsStream(classpathPath)
-                ?.use { it.readBytes() }
-                ?: File(fallbackFilePath).takeIf { it.exists() }?.readBytes()
-            if (bytes != null && bytes.isNotEmpty()) {
-                "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(bytes)
-            } else {
-                null
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
 
     fun appendStyles(sb: StringBuilder) {
         sb.appendLine(
@@ -66,6 +40,7 @@ internal object RiLibrettoTemplates {
                 td, th {
                     font-family: Calibri, Arial, sans-serif;
                     font-size: 8pt;
+                    color: #000000;
                     vertical-align: middle;
                     overflow-wrap: break-word;
                 }
@@ -80,47 +55,78 @@ internal object RiLibrettoTemplates {
                     clip: rect(1px, 1px, 1px, 1px);
                     white-space: nowrap;
                 }
-                .ri-section-heading {
-                    font-size: 11.5pt;
-                    font-weight: bold;
-                    color: #2980B9;
-                    margin-top: 0.25cm;
-                    margin-bottom: 0.14cm;
-                }
-                .ri-anagrafica-table td {
-                    border-top: 0.5pt solid #D3D3D3;
-                    border-bottom: 0.5pt solid #D3D3D3;
-                    border-left: none;
-                    border-right: none;
-                    padding: 4px 6px;
-                    font-size: 8.5pt;
-                }
-                .ri-anagrafica-label {
-                    background-color: #F0F4F8;
-                    font-weight: bold;
-                    width: 6.60cm;
-                }
-                .ri-anagrafica-value {
-                    width: 13.20cm;
-                }
-                .ri-navy-th {
-                    background-color: #1B365D;
+                .ri-band-title {
+                    background-color: #3366FF;
                     color: #FFFFFF;
+                    font-size: 10.5pt;
                     font-weight: bold;
-                    font-size: 8.5pt;
                     text-align: center;
-                    border: 0.5pt solid #000000;
+                    border: 0.0133cm solid #000000;
+                    padding: 6px 8px;
+                }
+                .ri-band-subtitle {
+                    background-color: #B4C6E7;
+                    color: #000000;
+                    font-size: 9.5pt;
+                    font-weight: bold;
+                    text-align: center;
+                    border: 0.0133cm solid #000000;
+                    padding: 5px 8px;
+                }
+                .ri-band-norma {
+                    background-color: #D9E1F2;
+                    color: #000000;
+                    font-size: 8pt;
+                    font-style: italic;
+                    text-align: center;
+                    border: 0.0133cm solid #000000;
+                    padding: 4px 8px;
+                }
+                .ri-band-section {
+                    background-color: #B4C6E7;
+                    color: #000000;
+                    font-size: 8.5pt;
+                    font-weight: bold;
+                    text-align: left;
+                    border: 0.0133cm solid #000000;
+                    padding: 5px 7px;
+                }
+                .ri-col-th {
+                    background-color: #D9E1F2;
+                    color: #000000;
+                    font-weight: bold;
+                    font-size: 8pt;
+                    text-align: center;
+                    border: 0.0133cm solid #000000;
                     padding: 5px 6px;
                 }
-                .ri-grid-td {
-                    border: 0.5pt solid #000000;
-                    padding: 4px 6px;
+                .ri-anagrafica-label {
+                    background-color: #D9E1F2;
+                    color: #000000;
+                    font-weight: bold;
                     font-size: 8.2pt;
+                    width: 6.60cm;
+                    border: 0.0133cm solid #000000;
+                    padding: 5px 7px;
+                }
+                .ri-anagrafica-value {
+                    background-color: #FFFFFF;
+                    color: #000000;
+                    width: 13.20cm;
+                    border: 0.0133cm solid #000000;
+                    padding: 5px 7px;
+                    font-size: 8.2pt;
+                }
+                .ri-grid-td {
+                    border: 0.0133cm solid #000000;
+                    padding: 5px 6px;
+                    font-size: 8pt;
+                    color: #000000;
                 }
                 .ri-text-input {
                     width: 100%;
-                    height: 0.44cm;
-                    line-height: 0.44cm;
+                    height: 0.48cm;
+                    line-height: 0.48cm;
                     border: 0.65pt solid #64748B;
                     background-color: #F8FAFC;
                     font-family: Calibri, Arial, sans-serif;
@@ -128,9 +134,9 @@ internal object RiLibrettoTemplates {
                     padding: 0 4px;
                 }
                 .row--data .ri-text-input {
-                    height: 0.36cm;
-                    line-height: 0.36cm;
-                    font-size: 6.8pt;
+                    height: 0.42cm;
+                    line-height: 0.42cm;
+                    font-size: 7pt;
                     padding: 0 2px;
                 }
                 .ri-textarea {
@@ -138,59 +144,59 @@ internal object RiLibrettoTemplates {
                     border: 0.65pt solid #64748B;
                     background-color: #F8FAFC;
                     font-family: Calibri, Arial, sans-serif;
-                    font-size: 7.8pt;
-                    padding: 3px 5px;
+                    font-size: 8pt;
+                    padding: 4px 6px;
                 }
                 /* Stili Tabella Scheda Tecnica (A2 / A3 / B2 / A.4 / B.3) */
                 .cell--title {
-                    background-color: #3366ff;
-                    color: #ffffff;
-                    font-size: 10pt;
+                    background-color: #3366FF;
+                    color: #FFFFFF;
+                    font-size: 10.5pt;
                     text-align: center;
                     font-weight: bold;
-                    height: 0.58cm;
+                    height: 0.64cm;
                     border: 0.0133cm solid #000000;
                 }
                 .cell--header-section {
-                    background-color: #b4c6e7;
+                    background-color: #B4C6E7;
                     color: #000000;
-                    font-size: 6.5pt;
+                    font-size: 6.8pt;
                     vertical-align: top;
                     text-align: left;
-                    padding: 0.03cm 0.06cm;
+                    padding: 0.05cm 0.07cm;
                     border: 0.0133cm solid #000000;
                 }
                 .cell--header-form {
-                    background-color: #b4c6e7;
+                    background-color: #B4C6E7;
                     color: #000000;
-                    font-size: 7pt;
+                    font-size: 7.2pt;
                     font-weight: bold;
                     vertical-align: top;
                     text-align: left;
-                    padding: 0.04cm 0.06cm;
+                    padding: 0.05cm 0.07cm;
                     border: 0.0133cm solid #000000;
                 }
                 .cell--form-input {
                     background-color: transparent;
                     color: #000000;
-                    font-size: 6.5pt;
+                    font-size: 6.8pt;
                     font-weight: bold;
                     vertical-align: top;
                     text-align: left;
-                    padding: 0.03cm 0.06cm;
+                    padding: 0.04cm 0.07cm;
                     border: 0.0133cm solid #000000;
                 }
                 .cell--label {
                     background-color: transparent;
                     color: #000000;
-                    font-size: 6.6pt;
+                    font-size: 6.8pt;
                     vertical-align: top;
                     text-align: left;
-                    padding: 0.04cm 0.08cm;
+                    padding: 0.05cm 0.08cm;
                     border: 0.0133cm solid #000000;
                 }
                 .cell--header-column {
-                    background-color: #d9e1f2;
+                    background-color: #D9E1F2;
                     color: #000000;
                     font-size: 7pt;
                     font-weight: bold;
@@ -199,21 +205,21 @@ internal object RiLibrettoTemplates {
                     border: 0.0133cm solid #000000;
                 }
                 .cell--data-empty {
-                    font-size: 6.8pt;
+                    font-size: 7pt;
                     vertical-align: middle;
                     text-align: center;
                     border: 0.0133cm solid #000000;
                     padding: 1px 2px;
                 }
                 .cell--data-left {
-                    font-size: 7.1pt;
+                    font-size: 7.2pt;
                     vertical-align: middle;
                     text-align: left;
                     border: 0.0133cm solid #000000;
-                    padding: 2px 4px;
+                    padding: 2px 5px;
                 }
                 .row--data {
-                    height: 0.48cm;
+                    height: 0.60cm;
                 }
                 .row--data input[type="radio"] {
                     width: 0.28cm;
@@ -238,15 +244,8 @@ internal object RiLibrettoTemplates {
         )
     }
 
-    fun appendPageHeaderLogo(sb: StringBuilder) {
-        val logoUri = cachedLogoDataUri
-        if (logoUri != null) {
-            sb.appendLine("""            <div style="margin-bottom: 0.15cm;">""")
-            sb.appendLine("""                <img src="$logoUri" alt="Desiderio Impianti S.r.l." style="height: 1.55cm; object-fit: contain;" />""")
-            sb.appendLine("""            </div>""")
-        } else {
-            sb.appendLine("""            <div style="margin-bottom: 0.15cm; font-size: 10pt; font-weight: bold; color: #1B365D;">DESIDERIO IMPIANTI S.R.L. — IMPIANTI ELETTRICI CIVILI ED INDUSTRIALI</div>""")
-        }
+    fun appendPageHeaderLogo(sb: StringBuilder, heightCm: Double = 1.45, marginBottomCm: Double = 0.14) {
+        PdfHeaderLogoBuilder.appendPageHeaderLogo(sb, heightCm = heightCm, marginBottomCm = marginBottomCm)
     }
 
     fun riCheckbox(name: String, label: String, checked: Boolean = false): String {
