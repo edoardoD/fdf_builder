@@ -1,27 +1,17 @@
 package manutenzioni.app.ui.components.spreadsheet
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.TextFieldDecorator
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.runtime.*
@@ -29,18 +19,9 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,8 +38,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ryinex.kotlin.datatable.data.DataTable
-import com.ryinex.kotlin.datatable.data.DataTableCellConfig
-import com.ryinex.kotlin.datatable.data.DataTableCellLocation
 import com.ryinex.kotlin.datatable.data.DataTableColumnLayout
 import com.ryinex.kotlin.datatable.data.DataTableConfig
 import com.ryinex.kotlin.datatable.data.comparable
@@ -69,8 +48,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import manutenzioni.app.ui.theme.ErrorRed
 import manutenzioni.app.ui.theme.GridBorderColor
-import manutenzioni.app.ui.theme.GridErrorBg
-import manutenzioni.app.ui.theme.GridErrorBorder
 import manutenzioni.app.ui.theme.GridHeaderBg
 import manutenzioni.app.ui.theme.LightSurface
 import manutenzioni.app.ui.theme.PrimaryBlue
@@ -781,66 +758,27 @@ fun <Row> SpreadsheetCreationDialog(
     }
 
     if (showClearConfirmAlert && onClearAllRows != null) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirmAlert = false },
-            title = { Text("Conferma svuotamento", fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "Vuoi davvero svuotare tutte le ${rowsSnapshot.size} righe attualmente presenti in tabella? Potrai comunque annullare uscendo senza salvare."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showClearConfirmAlert = false
-                        coroutineScope.launch {
-                            activeEditController.commitActiveEdit()
-                            focusManagerRef.value.clearFocus(force = true)
-                            yield()
-                            onClearAllRows()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        backgroundColor = ErrorRed,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text("Svuota tutto", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirmAlert = false }) {
-                    Text("Annulla")
+        SpreadsheetClearConfirmAlert(
+            rowCount = rowsSnapshot.size,
+            onDismiss = { showClearConfirmAlert = false },
+            onConfirm = {
+                showClearConfirmAlert = false
+                coroutineScope.launch {
+                    activeEditController.commitActiveEdit()
+                    focusManagerRef.value.clearFocus(force = true)
+                    yield()
+                    onClearAllRows()
                 }
             }
         )
     }
 
     if (showDiscardChangesAlert) {
-        AlertDialog(
-            onDismissRequest = { showDiscardChangesAlert = false },
-            title = { Text("Modifiche non salvate", fontWeight = FontWeight.Bold) },
-            text = {
-                Text("Hai apportato modifiche alla tabella che non sono ancora state salvate. Vuoi uscire scartando le modifiche?")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDiscardChangesAlert = false
-                        onDismiss()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        backgroundColor = ErrorRed,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text("Esci senza salvare", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDiscardChangesAlert = false }) {
-                    Text("Continua modifica")
-                }
+        SpreadsheetDiscardChangesAlert(
+            onDismiss = { showDiscardChangesAlert = false },
+            onDiscard = {
+                showDiscardChangesAlert = false
+                onDismiss()
             }
         )
     }
@@ -863,49 +801,12 @@ fun <Row> SpreadsheetCreationDialog(
                 .fillMaxHeight(0.86f)
         ) {
             Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-                // Header Dialog
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.h6,
-                            fontWeight = FontWeight.Bold,
-                            color = TextTertiary
-                        )
-                        if (!subtitle.isNullOrBlank()) {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.caption,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            color = PrimaryBlue.copy(alpha = 0.1f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = "${rowsSnapshot.size} ${if (rowsSnapshot.size == 1) "riga" else "righe"}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = PrimaryBlue,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        IconButton(onClick = { attemptDismiss() }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "Chiudi", tint = TextSecondary)
-                        }
-                    }
-                }
+                SpreadsheetHeader(
+                    title = title,
+                    subtitle = subtitle,
+                    rowCount = rowsSnapshot.size,
+                    onClose = { attemptDismiss() }
+                )
 
                 Spacer(Modifier.height(12.dp))
 
@@ -928,75 +829,28 @@ fun <Row> SpreadsheetCreationDialog(
                     headerControls()
                 }
 
-                // Barra strumenti foglio di calcolo
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(
-                            onClick = {
-                                coroutineScope.launch {
-                                    activeEditController.commitActiveEdit()
-                                    dialogFocusManager.clearFocus(force = true)
-                                    yield()
-                                    latestOnAddRow.value()
-                                }
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            border = BorderStroke(1.dp, PrimaryBlue)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Aggiungi Riga", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                SpreadsheetToolbar(
+                    hasAddMultiple = onAddMultipleRows != null,
+                    hasClearAll = onClearAllRows != null && rowsSnapshot.isNotEmpty(),
+                    clearAllLabel = clearAllLabel,
+                    onAddRow = {
+                        coroutineScope.launch {
+                            activeEditController.commitActiveEdit()
+                            dialogFocusManager.clearFocus(force = true)
+                            yield()
+                            latestOnAddRow.value()
                         }
-
-                        if (onAddMultipleRows != null) {
-                            OutlinedButton(
-                                onClick = {
-                                    coroutineScope.launch {
-                                        activeEditController.commitActiveEdit()
-                                        dialogFocusManager.clearFocus(force = true)
-                                        yield()
-                                        latestOnAddMultipleRows.value?.invoke(5)
-                                    }
-                                },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text("+5 Righe", fontSize = 12.sp)
-                            }
+                    },
+                    onAddMultipleRows = {
+                        coroutineScope.launch {
+                            activeEditController.commitActiveEdit()
+                            dialogFocusManager.clearFocus(force = true)
+                            yield()
+                            latestOnAddMultipleRows.value?.invoke(5)
                         }
-
-                        if (onClearAllRows != null && rowsSnapshot.isNotEmpty()) {
-                            OutlinedButton(
-                                onClick = { showClearConfirmAlert = true },
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = ErrorRed
-                                ),
-                                border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = null,
-                                    tint = ErrorRed,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(clearAllLabel, fontSize = 12.sp, color = ErrorRed, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "Suggerimento: click sulla cella per modificare; Tab / Invio / Frecce per spostarti; doppio click sull'intestazione per ordinare",
-                        fontSize = 11.sp,
-                        color = TextSecondary
-                    )
-                }
+                    },
+                    onClearAllClick = { showClearConfirmAlert = true }
+                )
 
                 // Contenitore Griglia Tabellare con DataTableView
                 Box(
@@ -1112,173 +966,4 @@ fun <Row> SpreadsheetCreationDialog(
             }
         }
     }
-}
-
-/**
- * Cella editabile one-click per [SpreadsheetCreationDialog]: un singolo click su qualsiasi
- * punto della cella (anche vuota) attiva immediatamente il cursore in scrittura, mostra
- * [placeholder] a cella vuota e committa in modo sincrono su perdita focus, `Invio`, `Frecce Su/Giù`
- * o su azioni di barra/salvataggio.
- */
-@Composable
-private fun OneClickSpreadsheetCell(
-    rowKey: Any,
-    colIndex: Int,
-    committedText: String,
-    placeholder: String,
-    textStyle: TextStyle,
-    inputTransformation: InputTransformation?,
-    keyboardOptions: KeyboardOptions,
-    activeEditController: ActiveCellEditController,
-    focusManagerProvider: () -> FocusManager,
-    onCommitText: (String) -> String
-) {
-    val cellId = remember(rowKey, colIndex) { rowKey to colIndex }
-    val textFieldState = rememberTextFieldState(initialText = committedText)
-    val cellFocusRequester = remember(rowKey, colIndex) { FocusRequester() }
-    var isCellFocused by remember(rowKey, colIndex) { mutableStateOf(false) }
-    var isEscaping by remember(rowKey, colIndex) { mutableStateOf(false) }
-    var syncedCommittedText by remember(rowKey, colIndex) { mutableStateOf(committedText) }
-
-    val latestOnCommitText = rememberUpdatedState(onCommitText)
-    val latestFocusManager = rememberUpdatedState(focusManagerProvider)
-
-    if (!isCellFocused && syncedCommittedText != committedText) {
-        syncedCommittedText = committedText
-        if (textFieldState.text.toString() != committedText) {
-            textFieldState.setTextAndPlaceCursorAtEnd(committedText)
-        }
-    }
-
-    fun commitEdit() {
-        val raw = textFieldState.text.toString()
-        val result = latestOnCommitText.value(raw)
-        syncedCommittedText = result
-        if (textFieldState.text.toString() != result) {
-            textFieldState.setTextAndPlaceCursorAtEnd(result)
-        }
-    }
-
-    DisposableEffect(cellId) {
-        onDispose {
-            activeEditController.unregisterIfActive(cellId)
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 40.dp)
-            .pointerInput(cellFocusRequester) {
-                detectTapGestures(onTap = { cellFocusRequester.requestFocus() })
-            }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        BasicTextField(
-            state = textFieldState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(cellFocusRequester)
-                .onFocusChanged { focusState ->
-                    val nowFocused = focusState.isFocused
-                    if (nowFocused && !isCellFocused) {
-                        isEscaping = false
-                        activeEditController.registerFocused(cellId) { commitEdit() }
-                    } else if (!nowFocused && isCellFocused) {
-                        activeEditController.unregisterIfActive(cellId)
-                        if (isEscaping) {
-                            isEscaping = false
-                            textFieldState.setTextAndPlaceCursorAtEnd(syncedCommittedText)
-                        } else {
-                            commitEdit()
-                        }
-                    }
-                    isCellFocused = nowFocused
-                }
-                .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (keyEvent.key) {
-                        Key.Escape -> {
-                            isEscaping = true
-                            textFieldState.setTextAndPlaceCursorAtEnd(syncedCommittedText)
-                            activeEditController.unregisterIfActive(cellId)
-                            latestFocusManager.value().clearFocus(force = true)
-                            true
-                        }
-                        Key.DirectionUp -> {
-                            commitEdit()
-                            latestFocusManager.value().moveFocus(FocusDirection.Up)
-                            true
-                        }
-                        Key.DirectionDown -> {
-                            commitEdit()
-                            latestFocusManager.value().moveFocus(FocusDirection.Down)
-                            true
-                        }
-                        else -> false
-                    }
-                },
-            textStyle = textStyle,
-            inputTransformation = inputTransformation,
-            keyboardOptions = keyboardOptions,
-            onKeyboardAction = KeyboardActionHandler {
-                commitEdit()
-                latestFocusManager.value().moveFocus(FocusDirection.Next)
-            },
-            lineLimits = TextFieldLineLimits.SingleLine,
-            cursorBrush = SolidColor(PrimaryBlue),
-            decorator = TextFieldDecorator { innerTextField ->
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (textFieldState.text.isEmpty() && !isCellFocused && placeholder.isNotEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = textStyle.copy(color = TextSecondary.copy(alpha = 0.65f)),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    innerTextField()
-                }
-            }
-        )
-    }
-}
-
-/**
- * Configura lo stile uniforme (bordo, zebra striping, stato errore e tipografia)
- * delle celle editabili one-click ([SpreadsheetColumn.Text] e [SpreadsheetColumn.NumericInt]).
- */
-private fun editableCellPresentation(
-    location: DataTableCellLocation,
-    cellValue: SpreadsheetCellValue,
-    cellCfg: DataTableCellConfig,
-    fontWeight: FontWeight? = null
-): DataTableCellConfig {
-    val isEvenVisualRow = location.dataRelativeRowIndex % 2 == 0
-    return cellCfg.copy(
-        modifier = Modifier
-            .heightIn(min = 40.dp)
-            .border(
-                width = if (cellValue.isError) 1.dp else 0.5.dp,
-                color = if (cellValue.isError) GridErrorBorder else GridBorderColor
-            ),
-        color = if (cellValue.isError) ErrorRed else TextPrimary,
-        backgroundColor = when {
-            cellValue.isError -> GridErrorBg
-            isEvenVisualRow -> LightSurface
-            else -> SlateBackground
-        },
-        padding = PaddingValues(0.dp),
-        textStyle = TextStyle(
-            fontSize = 12.sp,
-            fontWeight = fontWeight,
-            color = if (cellValue.isError) ErrorRed else TextPrimary
-        ),
-        alignment = Alignment.CenterStart,
-        textAlign = TextAlign.Start
-    )
 }
