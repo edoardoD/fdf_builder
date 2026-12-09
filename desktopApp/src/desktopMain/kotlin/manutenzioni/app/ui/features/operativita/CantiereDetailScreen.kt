@@ -162,6 +162,8 @@ fun CantiereDetailScreen(
         pendingRiTrigger != null -> MassiveGridTarget.AntincendioDispositivi(
             dispositivi = pendingRiTrigger.listaDispositivi,
             cantiereNome = state.selectedCantiere?.nome,
+            tipiRivelatore = pendingRiTrigger.tipiRivelatoreEffettivi,
+            tipiModulo = pendingRiTrigger.tipiModuloEffettivi,
             onConfirm = { listaAggiornata ->
                 val updated = pendingRiTrigger.copy(listaDispositivi = listaAggiornata)
                 if (onPersistImpiantoImmediate != null) {

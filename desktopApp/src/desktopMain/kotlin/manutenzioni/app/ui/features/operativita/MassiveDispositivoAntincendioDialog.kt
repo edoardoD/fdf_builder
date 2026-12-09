@@ -35,6 +35,8 @@ import java.util.UUID
 fun MassiveDispositivoAntincendioDialog(
     dispositiviEsistenti: List<DispositivoRilevazione>,
     cantiereNome: String? = null,
+    tipiRivelatoreDisponibili: List<String> = TipoRivelatore.DEFAULT_LABELS,
+    tipiModuloDisponibili: List<String> = TipoModuloAntincendio.DEFAULT_LABELS,
     onDismiss: () -> Unit,
     onConfirmBatch: (List<DispositivoRilevazione>) -> Unit
 ) {
@@ -222,22 +224,35 @@ fun MassiveDispositivoAntincendioDialog(
     }
 
     fun buildLoopColumns(loopNum: Int, famiglia: FamigliaDispositivoLoop): List<SpreadsheetColumn<DispositivoLoopDraft>> {
+        val defaultRiv = tipiRivelatoreDisponibili.firstOrNull() ?: TipoRivelatore.FUMO.label
+        val defaultMod = tipiModuloDisponibili.firstOrNull() ?: TipoModuloAntincendio.PULSANTE.label
+        val rivOptions = (
+            tipiRivelatoreDisponibili + loopDrafts
+                .filter { it.famiglia == FamigliaDispositivoLoop.RIVELATORE }
+                .map { it.tipoRivelatoreLabel }
+            ).map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf(defaultRiv) }
+        val modOptions = (
+            tipiModuloDisponibili + loopDrafts
+                .filter { it.famiglia == FamigliaDispositivoLoop.MODULO }
+                .map { it.tipoModuloLabel }
+            ).map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf(defaultMod) }
+
         val tipoColumn: SpreadsheetColumn<DispositivoLoopDraft> = when (famiglia) {
             FamigliaDispositivoLoop.RIVELATORE -> SpreadsheetColumn.Dropdown(
                 header = "Tipo Rivelatore",
                 weight = 0.18f,
-                options = TipoRivelatore.values().toList(),
-                optionLabel = { it.label },
-                getter = { it.tipoRivelatore },
-                setter = { row, opt -> row.copy(tipoRivelatore = opt) }
+                options = rivOptions,
+                optionLabel = { it },
+                getter = { it.tipoRivelatoreLabel },
+                setter = { row, opt -> row.copy(tipoRivelatoreLabel = opt) }
             )
             FamigliaDispositivoLoop.MODULO -> SpreadsheetColumn.Dropdown(
                 header = "Tipo Modulo",
                 weight = 0.18f,
-                options = TipoModuloAntincendio.values().toList(),
-                optionLabel = { it.label },
-                getter = { it.tipoModulo },
-                setter = { row, opt -> row.copy(tipoModulo = opt) }
+                options = modOptions,
+                optionLabel = { it },
+                getter = { it.tipoModuloLabel },
+                setter = { row, opt -> row.copy(tipoModuloLabel = opt) }
             )
         }
 
@@ -458,7 +473,9 @@ fun MassiveDispositivoAntincendioDialog(
                                                     DispositivoLoopDraft(
                                                         loop = currentLoopNum,
                                                         famiglia = famigliaAttiva,
-                                                        numeroIndirizzo = gapAddr
+                                                        numeroIndirizzo = gapAddr,
+                                                        tipoRivelatoreLabel = tipiRivelatoreDisponibili.firstOrNull() ?: TipoRivelatore.FUMO.label,
+                                                        tipoModuloLabel = tipiModuloDisponibili.firstOrNull() ?: TipoModuloAntincendio.PULSANTE.label
                                                     )
                                                 )
                                                 sortLoopDraftsInPlace()
@@ -483,7 +500,9 @@ fun MassiveDispositivoAntincendioDialog(
                                                         DispositivoLoopDraft(
                                                             loop = currentLoopNum,
                                                             famiglia = famigliaAttiva,
-                                                            numeroIndirizzo = gapAddr
+                                                            numeroIndirizzo = gapAddr,
+                                                            tipoRivelatoreLabel = tipiRivelatoreDisponibili.firstOrNull() ?: TipoRivelatore.FUMO.label,
+                                                            tipoModuloLabel = tipiModuloDisponibili.firstOrNull() ?: TipoModuloAntincendio.PULSANTE.label
                                                         )
                                                     )
                                                 }
@@ -580,25 +599,22 @@ fun MassiveDispositivoAntincendioDialog(
                         id = d.id,
                         loop = d.loop,
                         numeroIndirizzo = addr,
-                        tipo = d.tipoRivelatore,
                         descrizione = d.descrizione.trim().uppercase(),
                         installazione = d.installazione.trim().ifBlank { null }?.uppercase(),
                         zona = d.zona.trim().ifBlank { null }?.uppercase(),
                         dataInstallazione = d.dataInstallazione.trim().ifBlank { null },
                         note = d.note.trim().ifBlank { null }
-                    )
+                    ).withTipoLabel(d.tipoRivelatoreLabel)
                     FamigliaDispositivoLoop.MODULO -> DispositivoRilevazione.ModuloLoop(
                         id = d.id,
                         loop = d.loop,
                         numeroIndirizzo = addr,
-                        tipo = d.tipoModulo,
-                        tipoCustom = d.tipoCustom.trim().ifBlank { null },
                         descrizione = d.descrizione.trim().uppercase(),
                         installazione = d.installazione.trim().ifBlank { null }?.uppercase(),
                         zona = d.zona.trim().ifBlank { null }?.uppercase(),
                         dataInstallazione = d.dataInstallazione.trim().ifBlank { null },
                         note = d.note.trim().ifBlank { null }
-                    )
+                    ).withTipoLabel(d.tipoModuloLabel)
                 }
             )
         }
@@ -700,7 +716,9 @@ fun MassiveDispositivoAntincendioDialog(
                         DispositivoLoopDraft(
                             loop = sez.numero,
                             famiglia = famigliaAttiva,
-                            numeroIndirizzo = nextFreeIndirizzoFor(sez.numero, famigliaAttiva)
+                            numeroIndirizzo = nextFreeIndirizzoFor(sez.numero, famigliaAttiva),
+                            tipoRivelatoreLabel = tipiRivelatoreDisponibili.firstOrNull() ?: TipoRivelatore.FUMO.label,
+                            tipoModuloLabel = tipiModuloDisponibili.firstOrNull() ?: TipoModuloAntincendio.PULSANTE.label
                         )
                     )
                     sortLoopDraftsInPlace()
@@ -712,7 +730,9 @@ fun MassiveDispositivoAntincendioDialog(
                             DispositivoLoopDraft(
                                 loop = sez.numero,
                                 famiglia = famigliaAttiva,
-                                numeroIndirizzo = nextFreeIndirizzoFor(sez.numero, famigliaAttiva)
+                                numeroIndirizzo = nextFreeIndirizzoFor(sez.numero, famigliaAttiva),
+                                tipoRivelatoreLabel = tipiRivelatoreDisponibili.firstOrNull() ?: TipoRivelatore.FUMO.label,
+                                tipoModuloLabel = tipiModuloDisponibili.firstOrNull() ?: TipoModuloAntincendio.PULSANTE.label
                             )
                         )
                     }
