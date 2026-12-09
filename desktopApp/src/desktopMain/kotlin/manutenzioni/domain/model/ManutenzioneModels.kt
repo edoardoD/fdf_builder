@@ -453,7 +453,18 @@ enum class TipoRivelatore(val label: String) {
     TERMO("TERMO"),
     BARRIERA("BARR."),
     OTTICO("OTTICO"),
-    TERMOVELOCIMETRICO("TERMOVELOCIMETRICO")
+    TERMOVELOCIMETRICO("TERMOVELOCIMETRICO");
+
+    companion object {
+        val DEFAULT_LABELS: List<String> = values().map { it.label }
+
+        fun fromLabelOrNull(label: String): TipoRivelatore? {
+            val clean = label.trim()
+            return values().firstOrNull {
+                it.label.equals(clean, ignoreCase = true) || it.name.equals(clean, ignoreCase = true)
+            }
+        }
+    }
 }
 
 @Serializable
@@ -464,7 +475,126 @@ enum class TipoModuloAntincendio(val label: String) {
     M710("M710"),
     CMA_11E_IN("CMA 11-E (IN)"),
     CMA_11E_OUT("CMA 11-E (OUT)"),
-    ALTRO("ALTRO")
+    ALTRO("ALTRO");
+
+    companion object {
+        val DEFAULT_LABELS: List<String> = values()
+            .filter { it != ALTRO }
+            .map { it.label }
+
+        fun fromLabelOrNull(label: String): TipoModuloAntincendio? {
+            val clean = label.trim()
+            return values().firstOrNull {
+                it != ALTRO && (it.label.equals(clean, ignoreCase = true) || it.name.equals(clean, ignoreCase = true))
+            }
+        }
+    }
+}
+
+/**
+ * Operazioni pure condivise per la gestione CRUD dei cataloghi di tipologie dispositivi RI
+ * (Rivelatori e Moduli) e per il riallineamento atomico delle istanze esistenti.
+ */
+object RiDeviceTypeCatalogOps {
+
+    fun normalizeCatalog(configured: List<String>?, defaults: List<String>): List<String> =
+        (configured ?: defaults)
+            .map { it.trim().uppercase() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .ifEmpty { defaults }
+
+    fun addType(currentCatalog: List<String>, rawNewType: String): List<String> {
+        val clean = rawNewType.trim().uppercase()
+        require(clean.isNotEmpty()) { "Il nome della tipologia non può essere vuoto." }
+        require(currentCatalog.none { it.equals(clean, ignoreCase = true) }) {
+            "La tipologia '$clean' esiste già in elenco."
+        }
+        return currentCatalog + clean
+    }
+
+    fun renameType(
+        currentCatalog: List<String>,
+        oldLabel: String,
+        rawNewLabel: String,
+        currentMigrations: Map<String, String>
+    ): Pair<List<String>, Map<String, String>> {
+        val oldClean = oldLabel.trim().uppercase()
+        val newClean = rawNewLabel.trim().uppercase()
+        require(newClean.isNotEmpty()) { "Il nuovo nome della tipologia non può essere vuoto." }
+        require(currentCatalog.any { it.equals(oldClean, ignoreCase = true) }) {
+            "Tipologia origine '$oldClean' non trovata."
+        }
+        if (oldClean == newClean) return currentCatalog to currentMigrations
+        require(currentCatalog.none { it.equals(newClean, ignoreCase = true) }) {
+            "Esiste già una tipologia chiamata '$newClean'."
+        }
+        val nextCatalog = currentCatalog.map { if (it.equals(oldClean, ignoreCase = true)) newClean else it }
+        val nextMigrations = composeMigration(currentMigrations, oldClean, newClean)
+        return nextCatalog to nextMigrations
+    }
+
+    fun deleteType(
+        currentCatalog: List<String>,
+        targetLabel: String,
+        replacementLabel: String,
+        currentMigrations: Map<String, String>
+    ): Pair<List<String>, Map<String, String>> {
+        val targetClean = targetLabel.trim().uppercase()
+        val replClean = replacementLabel.trim().uppercase()
+        require(currentCatalog.size > 1) { "Deve rimanere almeno una tipologia disponibile." }
+        require(currentCatalog.any { it.equals(targetClean, ignoreCase = true) }) {
+            "Tipologia da eliminare '$targetClean' non trovata."
+        }
+        require(!targetClean.equals(replClean, ignoreCase = true)) {
+            "Il tipo sostitutivo deve essere diverso da quello eliminato."
+        }
+        require(currentCatalog.any { it.equals(replClean, ignoreCase = true) }) {
+            "Il tipo sostitutivo '$replClean' non esiste in elenco."
+        }
+        val nextCatalog = currentCatalog.filterNot { it.equals(targetClean, ignoreCase = true) }
+        val nextMigrations = composeMigration(currentMigrations, targetClean, replClean)
+        return nextCatalog to nextMigrations
+    }
+
+    fun applyMigrationsToDispositivi(
+        dispositivi: List<DispositivoRilevazione>,
+        rivMigrations: Map<String, String>,
+        modMigrations: Map<String, String>
+    ): List<DispositivoRilevazione> {
+        if (rivMigrations.isEmpty() && modMigrations.isEmpty()) return dispositivi
+        return dispositivi.map { disp ->
+            when (disp) {
+                is DispositivoRilevazione.RivelatoreLoop -> {
+                    val target = rivMigrations[disp.labelTipo]
+                    if (target != null) disp.withTipoLabel(target) else disp
+                }
+                is DispositivoRilevazione.ModuloLoop -> {
+                    val target = modMigrations[disp.labelTipo]
+                    if (target != null) disp.withTipoLabel(target) else disp
+                }
+                is DispositivoRilevazione.ComponenteComune -> disp
+            }
+        }
+    }
+
+    private fun composeMigration(
+        existing: Map<String, String>,
+        from: String,
+        to: String
+    ): Map<String, String> {
+        val updated = LinkedHashMap<String, String>(existing.size + 1)
+        existing.forEach { (k, v) ->
+            val resolved = if (v.equals(from, ignoreCase = true)) to else v
+            if (!k.equals(resolved, ignoreCase = true)) {
+                updated[k] = resolved
+            }
+        }
+        if (!from.equals(to, ignoreCase = true)) {
+            updated[from] = to
+        }
+        return updated
+    }
 }
 
 @Serializable
@@ -581,6 +711,7 @@ sealed class DispositivoRilevazione {
         val loop: Int = 1,
         val numeroIndirizzo: Int,
         val tipo: TipoRivelatore = TipoRivelatore.FUMO,
+        val tipoCustom: String? = null,
         override val installazione: String? = null,
         override val descrizione: String,
         override val zona: String? = null,
@@ -596,10 +727,20 @@ sealed class DispositivoRilevazione {
             get() = "RIV.L$loop.$numeroIndirizzo"
 
         override val labelTipo: String
-            get() = tipo.label
+            get() = tipoCustom?.trim()?.takeIf { it.isNotEmpty() }?.uppercase() ?: tipo.label
 
         override val labelSezione: String
             get() = "LOOP $loop"
+
+        fun withTipoLabel(label: String): RivelatoreLoop {
+            val clean = label.trim().uppercase()
+            val matched = TipoRivelatore.fromLabelOrNull(clean)
+            return if (matched != null && matched.label.equals(clean, ignoreCase = true)) {
+                copy(tipo = matched, tipoCustom = null)
+            } else {
+                copy(tipo = TipoRivelatore.FUMO, tipoCustom = clean.ifBlank { null })
+            }
+        }
     }
 
     @Serializable
@@ -625,14 +766,20 @@ sealed class DispositivoRilevazione {
             get() = "MOD.L$loop.$numeroIndirizzo"
 
         override val labelTipo: String
-            get() = if (tipo == TipoModuloAntincendio.ALTRO && !tipoCustom.isNullOrBlank()) {
-                tipoCustom.trim().uppercase()
-            } else {
-                tipo.label
-            }
+            get() = tipoCustom?.trim()?.takeIf { it.isNotEmpty() }?.uppercase() ?: tipo.label
 
         override val labelSezione: String
             get() = "LOOP $loop"
+
+        fun withTipoLabel(label: String): ModuloLoop {
+            val clean = label.trim().uppercase()
+            val matched = TipoModuloAntincendio.fromLabelOrNull(clean)
+            return if (matched != null && matched.label.equals(clean, ignoreCase = true)) {
+                copy(tipo = matched, tipoCustom = null)
+            } else {
+                copy(tipo = TipoModuloAntincendio.ALTRO, tipoCustom = clean.ifBlank { null })
+            }
+        }
     }
 }
 
@@ -665,10 +812,108 @@ data class RilevazioneAntincendio(
     val estensioneProtezione: EstensioneProtezioneRi = EstensioneProtezioneRi.TOTALE,
     val localiProtetti: String? = null,
     val tipoEsecuzione: TipoEsecuzioneRi = TipoEsecuzioneRi.INDUSTRIALE_DEPOSITO,
-    val responsabileSistema: String? = null
+    val responsabileSistema: String? = null,
+    val tipiRivelatoreCatalogo: List<String>? = null,
+    val tipiModuloCatalogo: List<String>? = null,
+    @kotlinx.serialization.Transient
+    val pendingRivelatoreTypeMigrations: Map<String, String> = emptyMap(),
+    @kotlinx.serialization.Transient
+    val pendingModuloTypeMigrations: Map<String, String> = emptyMap()
 ) : Impianto(), ImpiantoRilevazione {
     override val kind: ImpiantoKind get() = ImpiantoKind.ANTINCENDIO
     override val isAntincendio: Boolean get() = true
+
+    val tipiRivelatoreEffettivi: List<String>
+        get() = RiDeviceTypeCatalogOps.normalizeCatalog(tipiRivelatoreCatalogo, TipoRivelatore.DEFAULT_LABELS)
+
+    val tipiModuloEffettivi: List<String>
+        get() = RiDeviceTypeCatalogOps.normalizeCatalog(tipiModuloCatalogo, TipoModuloAntincendio.DEFAULT_LABELS)
+
+    fun aggiungiTipoRivelatore(nuovoTipo: String): RilevazioneAntincendio {
+        val nextCatalog = RiDeviceTypeCatalogOps.addType(tipiRivelatoreEffettivi, nuovoTipo)
+        return copy(tipiRivelatoreCatalogo = nextCatalog)
+    }
+
+    fun rinominaTipoRivelatore(vecchioTipo: String, nuovoTipo: String): RilevazioneAntincendio {
+        val (nextCatalog, nextMigrations) = RiDeviceTypeCatalogOps.renameType(
+            currentCatalog = tipiRivelatoreEffettivi,
+            oldLabel = vecchioTipo,
+            rawNewLabel = nuovoTipo,
+            currentMigrations = pendingRivelatoreTypeMigrations
+        )
+        val updatedDispositivi = RiDeviceTypeCatalogOps.applyMigrationsToDispositivi(
+            dispositivi = listaDispositivi,
+            rivMigrations = nextMigrations,
+            modMigrations = emptyMap()
+        )
+        return copy(
+            tipiRivelatoreCatalogo = nextCatalog,
+            listaDispositivi = updatedDispositivi,
+            pendingRivelatoreTypeMigrations = nextMigrations
+        )
+    }
+
+    fun eliminaTipoRivelatore(tipoDaEliminare: String, tipoSostitutivo: String): RilevazioneAntincendio {
+        val (nextCatalog, nextMigrations) = RiDeviceTypeCatalogOps.deleteType(
+            currentCatalog = tipiRivelatoreEffettivi,
+            targetLabel = tipoDaEliminare,
+            replacementLabel = tipoSostitutivo,
+            currentMigrations = pendingRivelatoreTypeMigrations
+        )
+        val updatedDispositivi = RiDeviceTypeCatalogOps.applyMigrationsToDispositivi(
+            dispositivi = listaDispositivi,
+            rivMigrations = nextMigrations,
+            modMigrations = emptyMap()
+        )
+        return copy(
+            tipiRivelatoreCatalogo = nextCatalog,
+            listaDispositivi = updatedDispositivi,
+            pendingRivelatoreTypeMigrations = nextMigrations
+        )
+    }
+
+    fun aggiungiTipoModulo(nuovoTipo: String): RilevazioneAntincendio {
+        val nextCatalog = RiDeviceTypeCatalogOps.addType(tipiModuloEffettivi, nuovoTipo)
+        return copy(tipiModuloCatalogo = nextCatalog)
+    }
+
+    fun rinominaTipoModulo(vecchioTipo: String, nuovoTipo: String): RilevazioneAntincendio {
+        val (nextCatalog, nextMigrations) = RiDeviceTypeCatalogOps.renameType(
+            currentCatalog = tipiModuloEffettivi,
+            oldLabel = vecchioTipo,
+            rawNewLabel = nuovoTipo,
+            currentMigrations = pendingModuloTypeMigrations
+        )
+        val updatedDispositivi = RiDeviceTypeCatalogOps.applyMigrationsToDispositivi(
+            dispositivi = listaDispositivi,
+            rivMigrations = emptyMap(),
+            modMigrations = nextMigrations
+        )
+        return copy(
+            tipiModuloCatalogo = nextCatalog,
+            listaDispositivi = updatedDispositivi,
+            pendingModuloTypeMigrations = nextMigrations
+        )
+    }
+
+    fun eliminaTipoModulo(tipoDaEliminare: String, tipoSostitutivo: String): RilevazioneAntincendio {
+        val (nextCatalog, nextMigrations) = RiDeviceTypeCatalogOps.deleteType(
+            currentCatalog = tipiModuloEffettivi,
+            targetLabel = tipoDaEliminare,
+            replacementLabel = tipoSostitutivo,
+            currentMigrations = pendingModuloTypeMigrations
+        )
+        val updatedDispositivi = RiDeviceTypeCatalogOps.applyMigrationsToDispositivi(
+            dispositivi = listaDispositivi,
+            rivMigrations = emptyMap(),
+            modMigrations = nextMigrations
+        )
+        return copy(
+            tipiModuloCatalogo = nextCatalog,
+            listaDispositivi = updatedDispositivi,
+            pendingModuloTypeMigrations = nextMigrations
+        )
+    }
 
     override val subtipoLabel: String
         get() = listOfNotNull(
@@ -710,7 +955,11 @@ data class RilevazioneAntincendio(
         estensioneProtezione = estensioneProtezione,
         localiProtetti = localiProtetti,
         tipoEsecuzione = tipoEsecuzione,
-        responsabileSistema = responsabileSistema
+        responsabileSistema = responsabileSistema,
+        tipiRivelatoreCatalogo = tipiRivelatoreCatalogo,
+        tipiModuloCatalogo = tipiModuloCatalogo,
+        pendingRivelatoreTypeMigrations = pendingRivelatoreTypeMigrations,
+        pendingModuloTypeMigrations = pendingModuloTypeMigrations
     )
 
     fun withDispositivi(dispositivi: List<DispositivoRilevazione>): RilevazioneAntincendio =
@@ -721,18 +970,34 @@ data class RilevazioneAntincendio(
             id = newId,
             cantiereId = cantiereId,
             quantita = 1,
-            listaAttivita = manutenzioni.domain.service.rules.Uni11224RiCatalog.normalizeRiAttivita(listaAttivita)
+            listaAttivita = manutenzioni.domain.service.rules.Uni11224RiCatalog.normalizeRiAttivita(listaAttivita),
+            pendingRivelatoreTypeMigrations = emptyMap(),
+            pendingModuloTypeMigrations = emptyMap()
         )
 
     override fun applyTemplateUpdates(template: Impianto): RilevazioneAntincendio {
         val templateRi = template as? RilevazioneAntincendio
+        val baseDispositivi = this.listaDispositivi.ifEmpty { templateRi?.listaDispositivi ?: emptyList() }
+        val migratedDispositivi = if (templateRi != null) {
+            RiDeviceTypeCatalogOps.applyMigrationsToDispositivi(
+                dispositivi = baseDispositivi,
+                rivMigrations = templateRi.pendingRivelatoreTypeMigrations,
+                modMigrations = templateRi.pendingModuloTypeMigrations
+            )
+        } else {
+            baseDispositivi
+        }
         return copy(
             nomeCompleto = template.nomeCompleto,
             premessa = template.premessa,
             listaAttivita = manutenzioni.domain.service.rules.Uni11224RiCatalog.normalizeRiAttivita(template.listaAttivita),
             listaNormative = template.listaNormative,
-            listaDispositivi = this.listaDispositivi.ifEmpty { templateRi?.listaDispositivi ?: emptyList() },
-            quantitaComponenti = this.quantitaComponenti.ifEmpty { templateRi?.quantitaComponenti ?: emptyMap() }
+            listaDispositivi = migratedDispositivi,
+            quantitaComponenti = this.quantitaComponenti.ifEmpty { templateRi?.quantitaComponenti ?: emptyMap() },
+            tipiRivelatoreCatalogo = templateRi?.tipiRivelatoreCatalogo ?: this.tipiRivelatoreCatalogo,
+            tipiModuloCatalogo = templateRi?.tipiModuloCatalogo ?: this.tipiModuloCatalogo,
+            pendingRivelatoreTypeMigrations = emptyMap(),
+            pendingModuloTypeMigrations = emptyMap()
         )
     }
 }
