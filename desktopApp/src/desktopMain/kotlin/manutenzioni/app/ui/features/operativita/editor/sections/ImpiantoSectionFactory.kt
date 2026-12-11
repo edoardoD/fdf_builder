@@ -23,6 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 data class ImpiantoSectionRenderState(
     val impianto: Impianto,
     val catalogoApprovato: List<ComponenteApprovato>,
+    val isDatabaseMasterMode: Boolean = false,
     val onUpdateImpianto: (Impianto) -> Unit,
     val onOpenGrid: (MassiveGridTarget) -> Unit,
     val onCloseGrid: () -> Unit = {},
@@ -434,6 +435,8 @@ private class AntincendioSectionProvider : ImpiantoSectionProvider {
                 state.onOpenGrid(
                     MassiveGridTarget.AntincendioDispositivi(
                         dispositivi = ri.listaDispositivi,
+                        tipiRivelatore = ri.tipiRivelatoreEffettivi,
+                        tipiModulo = ri.tipiModuloEffettivi,
                         onConfirm = { listaAggiornata ->
                             val updatedRi = ri.copy(listaDispositivi = listaAggiornata)
                             state.onUpdateImpianto(updatedRi)
@@ -449,7 +452,8 @@ private class AntincendioSectionProvider : ImpiantoSectionProvider {
             onEditDispositivo = { disp -> state.onEditSingleComponent(disp) },
             onExportStandalonePdf = {
                 state.onExportStandaloneTechnicalSheet?.invoke(ri)
-            }
+            },
+            canManageTipiCatalogo = state.isDatabaseMasterMode
         )
     }
 
@@ -464,6 +468,8 @@ private class AntincendioSectionProvider : ImpiantoSectionProvider {
         AggiungiDispositivoDialog(
             dispositivoIniziale = dispositivo,
             dispositiviEsistenti = ri.listaDispositivi,
+            tipiRivelatoreDisponibili = ri.tipiRivelatoreEffettivi,
+            tipiModuloDisponibili = ri.tipiModuloEffettivi,
             onDismiss = onDismiss,
             onConfirm = { dispSalvato ->
                 val updatedList = ri.listaDispositivi.map {

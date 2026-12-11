@@ -35,6 +35,8 @@ import manutenzioni.domain.service.DateValidationUtils
 fun AggiungiDispositivoDialog(
     dispositivoIniziale: DispositivoRilevazione,
     dispositiviEsistenti: List<DispositivoRilevazione> = emptyList(),
+    tipiRivelatoreDisponibili: List<String> = TipoRivelatore.DEFAULT_LABELS,
+    tipiModuloDisponibili: List<String> = TipoModuloAntincendio.DEFAULT_LABELS,
     onDismiss: () -> Unit,
     onConfirm: (DispositivoRilevazione) -> Unit
 ) {
@@ -65,14 +67,31 @@ fun AggiungiDispositivoDialog(
     var tipoCustomComune by remember {
         mutableStateOf((dispositivoIniziale as? DispositivoRilevazione.ComponenteComune)?.tipoCustom ?: "")
     }
-    var tipoRivelatore by remember {
-        mutableStateOf((dispositivoIniziale as? DispositivoRilevazione.RivelatoreLoop)?.tipo ?: TipoRivelatore.FUMO)
+    var tipoRivelatoreLabel by remember {
+        mutableStateOf(
+            (dispositivoIniziale as? DispositivoRilevazione.RivelatoreLoop)?.labelTipo
+                ?: tipiRivelatoreDisponibili.firstOrNull()
+                ?: TipoRivelatore.FUMO.label
+        )
     }
-    var tipoModulo by remember {
-        mutableStateOf((dispositivoIniziale as? DispositivoRilevazione.ModuloLoop)?.tipo ?: TipoModuloAntincendio.PULSANTE)
+    var tipoModuloLabel by remember {
+        mutableStateOf(
+            (dispositivoIniziale as? DispositivoRilevazione.ModuloLoop)?.labelTipo
+                ?: tipiModuloDisponibili.firstOrNull()
+                ?: TipoModuloAntincendio.PULSANTE.label
+        )
     }
-    var tipoCustomModulo by remember {
-        mutableStateOf((dispositivoIniziale as? DispositivoRilevazione.ModuloLoop)?.tipoCustom ?: "")
+    val rivOptions = remember(tipiRivelatoreDisponibili, tipoRivelatoreLabel) {
+        (tipiRivelatoreDisponibili + tipoRivelatoreLabel)
+            .map { it.trim().uppercase() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+    val modOptions = remember(tipiModuloDisponibili, tipoModuloLabel) {
+        (tipiModuloDisponibili + tipoModuloLabel)
+            .map { it.trim().uppercase() }
+            .filter { it.isNotEmpty() }
+            .distinct()
     }
 
     var installazione by remember { mutableStateOf(dispositivoIniziale.installazione ?: "") }
@@ -177,31 +196,20 @@ fun AggiungiDispositivoDialog(
                                 Spacer(Modifier.height(6.dp))
                                 if (dispositivoIniziale is DispositivoRilevazione.RivelatoreLoop) {
                                     EnumDropdownSelector(
-                                        selectedLabel = tipoRivelatore.label,
-                                        options = TipoRivelatore.values().toList(),
-                                        optionLabel = { it.label },
-                                        onSelected = { tipoRivelatore = it }
+                                        selectedLabel = tipoRivelatoreLabel,
+                                        options = rivOptions,
+                                        optionLabel = { it },
+                                        onSelected = { tipoRivelatoreLabel = it }
                                     )
                                 } else {
                                     EnumDropdownSelector(
-                                        selectedLabel = tipoModulo.label,
-                                        options = TipoModuloAntincendio.values().toList(),
-                                        optionLabel = { it.label },
-                                        onSelected = { tipoModulo = it }
+                                        selectedLabel = tipoModuloLabel,
+                                        options = modOptions,
+                                        optionLabel = { it },
+                                        onSelected = { tipoModuloLabel = it }
                                     )
                                 }
                             }
-                        }
-
-                        if (dispositivoIniziale is DispositivoRilevazione.ModuloLoop && tipoModulo == TipoModuloAntincendio.ALTRO) {
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedTextField(
-                                value = tipoCustomModulo,
-                                onValueChange = { tipoCustomModulo = it },
-                                label = { Text("Modello / Sigla Modulo Custom") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
                         }
                     }
                 }
@@ -333,13 +341,12 @@ fun AggiungiDispositivoDialog(
                                     dispositivoIniziale.copy(
                                         loop = selectedLoop,
                                         numeroIndirizzo = num,
-                                        tipo = tipoRivelatore,
                                         descrizione = descrizione.trim().uppercase(),
                                         installazione = installazione.trim().ifBlank { null }?.uppercase(),
                                         zona = zona.trim().ifBlank { null }?.uppercase(),
                                         dataInstallazione = dataInstallazione.trim().ifBlank { null },
                                         note = note.trim().ifBlank { null }
-                                    )
+                                    ).withTipoLabel(tipoRivelatoreLabel)
                                 }
 
                                 is DispositivoRilevazione.ModuloLoop -> {
@@ -358,14 +365,12 @@ fun AggiungiDispositivoDialog(
                                     dispositivoIniziale.copy(
                                         loop = selectedLoop,
                                         numeroIndirizzo = num,
-                                        tipo = tipoModulo,
-                                        tipoCustom = tipoCustomModulo.trim().ifBlank { null },
                                         descrizione = descrizione.trim().uppercase(),
                                         installazione = installazione.trim().ifBlank { null }?.uppercase(),
                                         zona = zona.trim().ifBlank { null }?.uppercase(),
                                         dataInstallazione = dataInstallazione.trim().ifBlank { null },
                                         note = note.trim().ifBlank { null }
-                                    )
+                                    ).withTipoLabel(tipoModuloLabel)
                                 }
                             }
                             onConfirm(result)

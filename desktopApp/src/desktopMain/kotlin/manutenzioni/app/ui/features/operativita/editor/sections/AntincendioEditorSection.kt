@@ -26,6 +26,7 @@ fun AntincendioEditorSection(
     onOpenGrid: () -> Unit,
     onEditDispositivo: (DispositivoRilevazione) -> Unit,
     onExportStandalonePdf: (() -> Unit)? = null,
+    canManageTipiCatalogo: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val ordinati = dispositivi.sortedWith(
@@ -413,7 +414,16 @@ fun AntincendioEditorSection(
         }
 
         // =========================================================================
-        // 2. SEZIONE ELENCO COMPONENTI COMUNI E LOOP 1..8 (FOGLIO ALLEGATO B.1)
+        // 2. CATALOGO TIPOLOGIE RIVELATORI & MODULI (CRUD SOLO DATABASE MASTER)
+        // =========================================================================
+        TipiDispositivoRiCrudSection(
+            impianto = impianto,
+            canEdit = canManageTipiCatalogo,
+            onImpiantoConfigChange = onImpiantoConfigChange
+        )
+
+        // =========================================================================
+        // 3. SEZIONE ELENCO COMPONENTI COMUNI E LOOP 1..8 (FOGLIO ALLEGATO B.1)
         // =========================================================================
         TechnicalAttachmentSection(
             title = "ELENCO COMPONENTI IMPIANTO RILEVAZIONE INCENDI",

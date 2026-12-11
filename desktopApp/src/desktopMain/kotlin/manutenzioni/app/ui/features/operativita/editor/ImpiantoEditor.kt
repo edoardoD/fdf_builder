@@ -59,6 +59,7 @@ fun ImpiantoEditor(
     val sectionRenderState = ImpiantoSectionRenderState(
         impianto = editingImpianto,
         catalogoApprovato = catalogoApprovato,
+        isDatabaseMasterMode = !isReadOnlyAdminFields,
         onUpdateImpianto = { updated ->
             editingImpianto = updated
             codIntervento = updated.codIntervento

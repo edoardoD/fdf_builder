@@ -1,6 +1,6 @@
 # 🤖 AGENTS.md — Memoria Operativa & Manuale di Ingaggio
 
-> **Versione:** 4.1 — **Data:** 2026-12-02
+> **Versione:** 4.2 — **Data:** 2026-12-11
 > **Stato:** Documento vivente. Aggiorna dopo ogni milestone architetturale.
 
 ---
@@ -29,7 +29,7 @@
 | HTML→PDF Engine | iText `html2pdf` | `6.3.0` | `com.itextpdf:html2pdf` (AcroForm abilitati) |
 | Concorrenza | `kotlinx-coroutines` | `1.9.0` | `core`, `swing`, `test` |
 | Build System | Gradle KTS + Version Catalog | — | `gradle/libs.versions.toml` |
-| Application Version | SemVer Desktop | **4.1.0** | `packageVersion = "4.1.0"` |
+| Application Version | SemVer Desktop | **4.2.0** | `packageVersion = "4.2.0"` |
 
 ---
 

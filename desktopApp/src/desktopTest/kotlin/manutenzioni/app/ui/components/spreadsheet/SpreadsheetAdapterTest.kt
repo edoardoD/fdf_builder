@@ -2492,4 +2492,207 @@ class SpreadsheetAdapterTest {
             selectionScene.close()
         }
     }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun antincendioCrudTipiConsenteModificaSoloInDatabaseEReadOnlyInCantiere() {
+        val currentRi = mutableStateOf(
+            RilevazioneAntincendio(
+                id = "ri-ui-test",
+                codIntervento = "RI",
+                nomeCompleto = "Rilevazione Incendi",
+                cantiereId = null
+            )
+        )
+
+        // 1. In modalita Cantiere (canManageTipiCatalogo = false): sola lettura, nessun controllo Aggiungi/Elimina
+        val cantiereScene = ImageComposeScene(width = 1280, height = 1000, density = Density(1f)) {
+            ManutenzioniTheme {
+                manutenzioni.app.ui.features.operativita.editor.sections.AntincendioEditorSection(
+                    impianto = currentRi.value,
+                    onImpiantoConfigChange = { currentRi.value = it },
+                    dispositivi = emptyList(),
+                    onDispositiviChange = {},
+                    onOpenGrid = {},
+                    onEditDispositivo = {},
+                    canManageTipiCatalogo = false
+                )
+            }
+        }
+        try {
+            cantiereScene.render(0L)
+            repeat(3) { i -> cantiereScene.render((i + 1) * 20_000_000L) }
+
+            val readOnlyBadge = findSemanticsNode(cantiereScene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "SOLO DATABASE" } == true
+            }
+            assertNotNull(readOnlyBadge, "In cantiere must display SOLO DATABASE badge")
+
+            val addRivBtnCantiere = findSemanticsNode(cantiereScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Aggiungi tipo rivelatore") == true
+            }
+            assertNull(addRivBtnCantiere, "In cantiere CRUD Add button must NOT be rendered")
+        } finally {
+            cantiereScene.close()
+        }
+
+        // 2. In modalita Database Master (canManageTipiCatalogo = true): CRUD attivo per Rivelatori e Moduli
+        val dbScene = ImageComposeScene(width = 1280, height = 1200, density = Density(1f)) {
+            ManutenzioniTheme {
+                manutenzioni.app.ui.features.operativita.editor.sections.TipiDispositivoRiCrudSection(
+                    impianto = currentRi.value,
+                    canEdit = true,
+                    onImpiantoConfigChange = { currentRi.value = it }
+                )
+            }
+        }
+        try {
+            dbScene.render(0L)
+            repeat(3) { i -> dbScene.render((i + 1) * 20_000_000L) }
+
+            // Create new Rivelatore & Modulo type
+            val inputs = findSemanticsNodes(dbScene) { node ->
+                node.config.contains(SemanticsActions.SetText)
+            }.sortedBy { it.boundsInRoot.left }
+            assertEquals(2, inputs.size, "Database CRUD panel must expose input fields for detectors and modules")
+
+            click(dbScene, inputs[0].boundsInRoot.center, timeMs = 80L)
+            dbScene.render(120_000_000L)
+            val focusedRivInput = findSemanticsNode(dbScene) { node ->
+                node.config.getOrNull(SemanticsProperties.Focused) == true && node.config.contains(SemanticsActions.SetText)
+            } ?: inputs[0]
+            focusedRivInput.config[SemanticsActions.SetText].action?.invoke(AnnotatedString("MULTISENSORE"))
+            dbScene.render(160_000_000L)
+
+            val addRivBtn = findSemanticsNode(dbScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Aggiungi tipo rivelatore") == true
+            }
+            assertNotNull(addRivBtn)
+            click(dbScene, addRivBtn.boundsInRoot.center, timeMs = 180L)
+            repeat(3) { i -> dbScene.render(220_000_000L + i * 20_000_000L) }
+            assertTrue("MULTISENSORE" in currentRi.value.tipiRivelatoreEffettivi)
+
+            val modInputAfterRiv = findSemanticsNodes(dbScene) { node ->
+                node.config.contains(SemanticsActions.SetText)
+            }.sortedBy { it.boundsInRoot.left }[1]
+            click(dbScene, modInputAfterRiv.boundsInRoot.center, timeMs = 300L)
+            dbScene.render(340_000_000L)
+            val focusedModInput = findSemanticsNode(dbScene) { node ->
+                node.config.getOrNull(SemanticsProperties.Focused) == true && node.config.contains(SemanticsActions.SetText)
+            } ?: modInputAfterRiv
+            focusedModInput.config[SemanticsActions.SetText].action?.invoke(AnnotatedString("MODULO RADIO"))
+            dbScene.render(380_000_000L)
+
+            val addModBtn = findSemanticsNode(dbScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Aggiungi tipo modulo") == true
+            }
+            assertNotNull(addModBtn)
+            click(dbScene, addModBtn.boundsInRoot.center, timeMs = 400L)
+            repeat(3) { i -> dbScene.render(440_000_000L + i * 20_000_000L) }
+            assertTrue("MODULO RADIO" in currentRi.value.tipiModuloEffettivi)
+
+            // Rename custom detector type via dialog
+            val renameBtn = findSemanticsNode(dbScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Rinomina tipo MULTISENSORE") == true
+            }
+            assertNotNull(renameBtn)
+            click(dbScene, renameBtn.boundsInRoot.center, timeMs = 520L)
+            repeat(3) { i -> dbScene.render(560_000_000L + i * 20_000_000L) }
+
+            val dialogInput = findSemanticsNodes(dbScene) { node ->
+                node.config.contains(SemanticsActions.SetText)
+            }.lastOrNull()
+            assertNotNull(dialogInput)
+            click(dbScene, dialogInput.boundsInRoot.center, timeMs = 640L)
+            dbScene.render(680_000_000L)
+            dialogInput.config[SemanticsActions.SetText].action?.invoke(AnnotatedString("MULTISENSORE OT"))
+            dbScene.render(720_000_000L)
+
+            val confirmRename = findSemanticsNode(dbScene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Conferma Rinomina" } == true
+            }
+            assertNotNull(confirmRename)
+            click(dbScene, confirmRename.boundsInRoot.center, timeMs = 740L)
+            repeat(3) { i -> dbScene.render(780_000_000L + i * 20_000_000L) }
+
+            assertTrue("MULTISENSORE OT" in currentRi.value.tipiRivelatoreEffettivi)
+            assertTrue("MULTISENSORE" !in currentRi.value.tipiRivelatoreEffettivi)
+
+            // Delete custom module type via guided replacement dialog
+            val deleteModBtn = findSemanticsNode(dbScene) { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Elimina tipo MODULO RADIO") == true
+            }
+            assertNotNull(deleteModBtn)
+            click(dbScene, deleteModBtn.boundsInRoot.center, timeMs = 860L)
+            repeat(3) { i -> dbScene.render(900_000_000L + i * 20_000_000L) }
+
+            val confirmDelete = findSemanticsNode(dbScene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Elimina e Riassegna" } == true
+            }
+            assertNotNull(confirmDelete)
+            click(dbScene, confirmDelete.boundsInRoot.center, timeMs = 980L)
+            repeat(3) { i -> dbScene.render(1_020_000_000L + i * 20_000_000L) }
+
+            assertTrue("MODULO RADIO" !in currentRi.value.tipiModuloEffettivi)
+        } finally {
+            dbScene.close()
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun massiveGridAndSingleDialogPropaganoTipiCustomRivelatoreEModulo() {
+        val initial = listOf(
+            DispositivoRilevazione.RivelatoreLoop(
+                id = "r-custom",
+                loop = 1,
+                numeroIndirizzo = 1,
+                tipo = TipoRivelatore.FUMO,
+                tipoCustom = "MULTISENSORE OT",
+                descrizione = "SALA CED"
+            ),
+            DispositivoRilevazione.ModuloLoop(
+                id = "m-custom",
+                loop = 1,
+                numeroIndirizzo = 2,
+                tipo = TipoModuloAntincendio.ALTRO,
+                tipoCustom = "MODULO RADIO",
+                descrizione = "CORRIDOIO"
+            )
+        )
+        var savedBatch: List<DispositivoRilevazione>? = null
+        val gridScene = ImageComposeScene(width = 1280, height = 900, density = Density(1f)) {
+            ManutenzioniTheme {
+                MassiveDispositivoAntincendioDialog(
+                    dispositiviEsistenti = initial,
+                    tipiRivelatoreDisponibili = listOf("FUMO", "MULTISENSORE OT"),
+                    tipiModuloDisponibili = listOf("PULSANTE", "MODULO RADIO"),
+                    onDismiss = {},
+                    onConfirmBatch = { savedBatch = it }
+                )
+            }
+        }
+        try {
+            gridScene.render(0L)
+            repeat(3) { i -> gridScene.render((i + 1) * 20_000_000L) }
+
+            val rivLabelNode = findSemanticsNode(gridScene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "MULTISENSORE OT" } == true
+            }
+            assertNotNull(rivLabelNode, "Custom detector type must render in massive grid")
+
+            val saveBtn = findSemanticsNode(gridScene) { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Salva Modifiche") } == true
+            }
+            assertNotNull(saveBtn)
+            click(gridScene, saveBtn.boundsInRoot.center, timeMs = 120L)
+            repeat(3) { i -> gridScene.render(160_000_000L + i * 20_000_000L) }
+
+            val out = assertNotNull(savedBatch)
+            assertEquals("MULTISENSORE OT", out.first { it.id == "r-custom" }.labelTipo)
+            assertEquals("MODULO RADIO", out.first { it.id == "m-custom" }.labelTipo)
+        } finally {
+            gridScene.close()
+        }
+    }
 }

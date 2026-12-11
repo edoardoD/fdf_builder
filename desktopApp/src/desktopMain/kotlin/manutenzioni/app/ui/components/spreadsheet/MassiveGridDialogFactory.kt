@@ -13,6 +13,8 @@ import manutenzioni.domain.model.ImpiantoEmergenza
 import manutenzioni.domain.model.InterruttoreBT
 import manutenzioni.domain.model.LampadaEmergenza
 import manutenzioni.domain.model.QuadroBT
+import manutenzioni.domain.model.TipoModuloAntincendio
+import manutenzioni.domain.model.TipoRivelatore
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KClass
 
@@ -38,6 +40,8 @@ interface MassiveGridTarget {
     data class AntincendioDispositivi(
         val dispositivi: List<DispositivoRilevazione>,
         val cantiereNome: String? = null,
+        val tipiRivelatore: List<String> = TipoRivelatore.DEFAULT_LABELS,
+        val tipiModulo: List<String> = TipoModuloAntincendio.DEFAULT_LABELS,
         val onConfirm: (List<DispositivoRilevazione>) -> Unit
     ) : MassiveGridTarget
 
@@ -180,6 +184,8 @@ private class AntincendioDispositiviGridProvider : MassiveGridProvider<MassiveGr
         MassiveDispositivoAntincendioDialog(
             dispositiviEsistenti = target.dispositivi,
             cantiereNome = target.cantiereNome,
+            tipiRivelatoreDisponibili = target.tipiRivelatore,
+            tipiModuloDisponibili = target.tipiModulo,
             onDismiss = onDismiss,
             onConfirmBatch = target.onConfirm
         )
