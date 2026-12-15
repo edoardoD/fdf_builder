@@ -35,7 +35,8 @@ sealed interface TechnicalCell {
         val placeholder: String = "",
         val fontSizePt: Double = 7.5,
         val label: String,
-        val align: CellTextAlign = CellTextAlign.LEFT
+        val align: CellTextAlign = CellTextAlign.LEFT,
+        val initialValue: String = ""
     ) : TechnicalCell
 
     object Empty : TechnicalCell

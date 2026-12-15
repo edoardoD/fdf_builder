@@ -1192,9 +1192,10 @@ data class LampadaEmergenza(
     val sigla: String = "",                         // es. "EM-01", "EM-02" — identificativo univoco per impianto
     val modello: String,                            // es. "Beghelli Ecoled 3h"
     val produttore: String? = null,                 // es. "Beghelli", "Schneider Electric"
-    val autonomia: String = "1h",                   // es. "1h", "3h" — autonomia dichiarata
-    val posizione: String? = null,                  // es. "Corridoio Piano 1", "Sala Macchine"
-    val dataUltimoCambioBatteria: String? = null,   // ISO: "2024-03-15"
+    val codice: String? = null,                     // es. codice articolo costruttore
+    val autonomia: String = "1h",                   // es. "1h", "3h" — batteria / autonomia dichiarata
+    val posizione: String? = null,                  // es. "Corridoio Piano 1", "Sala Macchine" (mappato come "Zona")
+    val dataUltimoCambioBatteria: String? = null,   // Legacy (retrocompatibilità JSON/BSON)
     val note: String? = null
 )
 

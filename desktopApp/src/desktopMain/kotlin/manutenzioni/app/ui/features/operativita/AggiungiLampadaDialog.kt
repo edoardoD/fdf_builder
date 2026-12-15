@@ -25,8 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import manutenzioni.domain.model.ImpiantoEmergenza
 import manutenzioni.domain.model.LampadaEmergenza
-import manutenzioni.domain.service.DateValidationUtils
-import manutenzioni.app.ui.components.ItalianDateInputField
 import manutenzioni.app.ui.components.SiglaCloneHelper
 import manutenzioni.app.ui.components.spreadsheet.SpreadsheetColumn
 import manutenzioni.app.ui.components.spreadsheet.SpreadsheetTableSpec
@@ -122,13 +120,12 @@ fun AggiungiLampadaDialog(
 
     var quantita by remember { mutableStateOf(1) }
     var sigla by remember { mutableStateOf(lampadaDaModificare?.sigla ?: "") }
-    var modello by remember { mutableStateOf(lampadaDaModificare?.modello ?: "") }
     var produttore by remember { mutableStateOf(lampadaDaModificare?.produttore ?: "Beghelli") }
+    var modello by remember { mutableStateOf(lampadaDaModificare?.modello ?: "") }
+    var codice by remember { mutableStateOf(lampadaDaModificare?.codice ?: "") }
     var autonomia by remember { mutableStateOf(lampadaDaModificare?.autonomia ?: "1h") }
     var posizione by remember { mutableStateOf(lampadaDaModificare?.posizione ?: "") }
-    var dataUltimaCambio by remember { mutableStateOf(lampadaDaModificare?.dataUltimoCambioBatteria ?: "") }
     var note by remember { mutableStateOf(lampadaDaModificare?.note ?: "") }
-    var dataError by remember { mutableStateOf(false) }
 
     // Suggerisci sigla automatica progressiva se creazione da zero
     val defaultPrefix = if (impianto.codIntervento.isNotBlank()) impianto.codIntervento else "EM"
@@ -147,20 +144,15 @@ fun AggiungiLampadaDialog(
     val scrollState = rememberScrollState()
 
     fun submit() {
-        if (dataUltimaCambio.isNotBlank() && !DateValidationUtils.isValidItalianDate(dataUltimaCambio)) {
-            dataError = true
-            return
-        }
-        dataError = false
         if (modello.isNotBlank() && sigla.isNotBlank()) {
             if (lampadaDaModificare != null) {
                 val modificata = lampadaDaModificare.copy(
                     sigla = sigla.trim(),
-                    modello = modello.trim(),
                     produttore = produttore.trim().ifBlank { null },
+                    modello = modello.trim(),
+                    codice = codice.trim().ifBlank { null },
                     autonomia = autonomia.trim().ifBlank { "1h" },
                     posizione = posizione.trim().ifBlank { null },
-                    dataUltimoCambioBatteria = dataUltimaCambio.trim().ifBlank { null },
                     note = note.trim().ifBlank { null }
                 )
                 onConferma(listOf(modificata))
@@ -169,11 +161,11 @@ fun AggiungiLampadaDialog(
                     LampadaEmergenza(
                         id = UUID.randomUUID().toString(),
                         sigla = currSigla,
-                        modello = modello.trim(),
                         produttore = produttore.trim().ifBlank { null },
+                        modello = modello.trim(),
+                        codice = codice.trim().ifBlank { null },
                         autonomia = autonomia.trim().ifBlank { "1h" },
                         posizione = posizione.trim().ifBlank { null },
-                        dataUltimoCambioBatteria = dataUltimaCambio.trim().ifBlank { null },
                         note = note.trim().ifBlank { null }
                     )
                 }
@@ -406,12 +398,23 @@ fun AggiungiLampadaDialog(
                     }
                 }
 
-                // 4. Autonomia con chip rapidi
+                // 4. Codice articolo
+                OutlinedTextField(
+                    value = codice,
+                    onValueChange = { codice = it },
+                    label = { Text("Codice") },
+                    placeholder = { Text("es. 1499, OVA50112...") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                )
+
+                // 5. Batteria (autonomia) con chip rapidi
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
                         value = autonomia,
                         onValueChange = { autonomia = it },
-                        label = { Text("Autonomia dichiarata") },
+                        label = { Text("Batteria") },
                         placeholder = { Text("es. 1h, 2h, 3h, 8h") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -443,30 +446,15 @@ fun AggiungiLampadaDialog(
                     }
                 }
 
-                // 5. Posizione
+                // 6. Zona
                 OutlinedTextField(
                     value = posizione,
                     onValueChange = { posizione = it },
-                    label = { Text(if (isEditMode) "Posizione / Ubicazione" else "Posizione / Ubicazione (comune)") },
+                    label = { Text(if (isEditMode) "Zona" else "Zona (comune)") },
                     placeholder = { Text("es. Corridoio Piano 1, Uscite di Sicurezza, Sala Quadri") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-                )
-
-                // 6. Data ultimo cambio batteria
-                ItalianDateInputField(
-                    value = dataUltimaCambio,
-                    onValueChange = {
-                        dataUltimaCambio = it
-                        if (dataError) dataError = false
-                    },
-                    label = "Data ultimo cambio batteria",
-                    placeholder = "es. 15/03/2024",
-                    modifier = Modifier.fillMaxWidth(),
-                    isRequired = false,
-                    isError = dataError,
-                    errorMessage = if (dataError) "Inserisci una data valida nel formato GG/MM/AAAA" else null
                 )
 
                 // 7. Note Aggiuntive
@@ -520,9 +508,9 @@ data class LampadaDraft(
     val sigla: String = "",
     val produttore: String = "Beghelli",
     val modello: String = "",
+    val codice: String = "",
     val autonomia: String = "1h",
     val posizione: String = "",
-    val dataUltimoCambioBatteria: String = "",
     val note: String = ""
 )
 
@@ -537,7 +525,7 @@ fun buildLampadaTableSpec(
 
     return SpreadsheetTableSpec(
         title = "MODIFICA MASSIVA — ${impiantoTitolo.uppercase()}",
-        subtitle = "Modifica tabellare rapida con 1 click per apparecchi di illuminazione, autonomie, ubicazioni e batterie (Foglio 2)",
+        subtitle = "Modifica tabellare rapida con 1 click per apparecchi di illuminazione, codici, batterie e zone (Foglio 2)",
         confirmLabel = { count -> "Salva Modifiche ($count)" },
         allowEmptyConfirm = allowEmptyConfirm,
         rowKey = { _, row -> row.id },
@@ -548,16 +536,16 @@ fun buildLampadaTableSpec(
                 sigla = lampada.sigla,
                 produttore = lampada.produttore.orEmpty(),
                 modello = lampada.modello,
+                codice = lampada.codice.orEmpty(),
                 autonomia = currentAutonomia,
                 posizione = lampada.posizione.orEmpty(),
-                dataUltimoCambioBatteria = lampada.dataUltimoCambioBatteria.orEmpty(),
                 note = lampada.note.orEmpty()
             )
         },
         isDraftBlank = { row ->
             row.modello.isBlank() &&
+                row.codice.isBlank() &&
                 row.posizione.isBlank() &&
-                row.dataUltimoCambioBatteria.isBlank() &&
                 row.note.isBlank()
         },
         fromDraft = { row ->
@@ -567,11 +555,11 @@ fun buildLampadaTableSpec(
                 LampadaEmergenza(
                     id = row.id,
                     sigla = row.sigla.trim(),
-                    modello = row.modello.trim(),
                     produttore = row.produttore.trim().ifBlank { null },
+                    modello = row.modello.trim(),
+                    codice = row.codice.trim().ifBlank { null },
                     autonomia = row.autonomia.trim().ifBlank { "1h" },
                     posizione = row.posizione.trim().ifBlank { null },
-                    dataUltimoCambioBatteria = row.dataUltimoCambioBatteria.trim().ifBlank { null },
                     note = row.note.trim().ifBlank { null }
                 )
             }
@@ -608,7 +596,7 @@ fun buildLampadaTableSpec(
             listOf(
                 SpreadsheetColumn.Text(
                     header = "Sigla *",
-                    weight = 0.12f,
+                    weight = 0.11f,
                     placeholder = "$cleanPrefix-01",
                     uppercase = true,
                     getter = { it.sigla },
@@ -617,25 +605,32 @@ fun buildLampadaTableSpec(
                 ),
                 SpreadsheetColumn.Text(
                     header = "Produttore",
-                    weight = 0.14f,
+                    weight = 0.13f,
                     placeholder = "Beghelli",
                     getter = { it.produttore },
                     setter = { row, v -> row.copy(produttore = v) }
                 ),
                 SpreadsheetColumn.Text(
                     header = "Modello *",
-                    weight = 0.22f,
+                    weight = 0.19f,
                     placeholder = "es. Formula 65 LED",
                     getter = { it.modello },
                     setter = { row, v -> row.copy(modello = v) },
                     isError = {
                         it.modello.isBlank() &&
-                            (it.posizione.isNotBlank() || it.dataUltimoCambioBatteria.isNotBlank() || it.note.isNotBlank())
+                            (it.codice.isNotBlank() || it.posizione.isNotBlank() || it.note.isNotBlank())
                     }
                 ),
+                SpreadsheetColumn.Text(
+                    header = "Codice",
+                    weight = 0.13f,
+                    placeholder = "es. 1499",
+                    getter = { it.codice },
+                    setter = { row, v -> row.copy(codice = v) }
+                ),
                 SpreadsheetColumn.Dropdown(
-                    header = "Autonomia",
-                    weight = 0.10f,
+                    header = "Batteria",
+                    weight = 0.11f,
                     options = AUTONOMIA_GRID_OPTIONS,
                     optionLabel = { it },
                     getter = { row ->
@@ -645,26 +640,15 @@ fun buildLampadaTableSpec(
                     setter = { row, opt -> row.copy(autonomia = opt) }
                 ),
                 SpreadsheetColumn.Text(
-                    header = "Posizione / Ubicazione",
-                    weight = 0.20f,
+                    header = "Zona",
+                    weight = 0.18f,
                     placeholder = "es. Corridoio P1 / Uscita Nord",
                     getter = { it.posizione },
                     setter = { row, v -> row.copy(posizione = v) }
                 ),
                 SpreadsheetColumn.Text(
-                    header = "Cambio Batteria",
-                    weight = 0.11f,
-                    placeholder = "gg/mm/aaaa",
-                    getter = { it.dataUltimoCambioBatteria },
-                    setter = { row, v -> row.copy(dataUltimoCambioBatteria = v) },
-                    isError = {
-                        it.dataUltimoCambioBatteria.isNotBlank() &&
-                            !DateValidationUtils.isValidItalianDate(it.dataUltimoCambioBatteria)
-                    }
-                ),
-                SpreadsheetColumn.Text(
                     header = "Note",
-                    weight = 0.11f,
+                    weight = 0.15f,
                     placeholder = "Opzionale",
                     getter = { it.note },
                     setter = { row, v -> row.copy(note = v) }
@@ -675,18 +659,12 @@ fun buildLampadaTableSpec(
             var errorMsg: String? = null
             for ((idx, row) in rows.withIndex()) {
                 val isBlank = row.modello.isBlank() &&
+                    row.codice.isBlank() &&
                     row.posizione.isBlank() &&
-                    row.dataUltimoCambioBatteria.isBlank() &&
                     row.note.isBlank()
                 if (isBlank) continue
                 if (row.sigla.isBlank() || row.modello.isBlank()) {
                     errorMsg = "Riga ${idx + 1}: Sigla e Modello sono obbligatori."
-                    break
-                }
-                if (row.dataUltimoCambioBatteria.isNotBlank() &&
-                    !DateValidationUtils.isValidItalianDate(row.dataUltimoCambioBatteria)
-                ) {
-                    errorMsg = "Riga ${idx + 1} (${row.sigla}): Data cambio batteria non valida (formato gg/mm/aaaa)."
                     break
                 }
             }

@@ -54,23 +54,23 @@ fun EmergenzaEditorSection(
                 shape = RoundedCornerShape(3.dp)
             ) {
                 Text(
-                    text = "⏱ ${lampada.autonomia}",
+                    text = "🔋 ${lampada.autonomia}",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFF2E7D32),
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                 )
             }
-            if (!lampada.dataUltimoCambioBatteria.isNullOrBlank()) {
+            if (!lampada.codice.isNullOrBlank()) {
                 Surface(
-                    color = Color(0xFFFFF3E0),
+                    color = Color(0xFFEFF6FF),
                     shape = RoundedCornerShape(3.dp)
                 ) {
                     Text(
-                        text = "🔋 ${lampada.dataUltimoCambioBatteria}",
+                        text = "# ${lampada.codice}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFE65100),
+                        color = Color(0xFF1D4ED8),
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                 }

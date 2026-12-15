@@ -26,28 +26,28 @@ class EmergenzaAttachmentProvider : TechnicalAttachmentProvider {
         if (emerg.listaLampade.isEmpty()) return null
 
         val columns = listOf(
-            TableColumn("N°", 0.6),
+            TableColumn("Nr.", 0.6),
             TableColumn("Sigla", 1.2),
-            TableColumn("Posizione", 2.5),
-            TableColumn("Modello", 2.8),
             TableColumn("Produttore", 1.8),
-            TableColumn("Autonomia", 1.1),
-            TableColumn("Ult. Batteria", 1.5),
+            TableColumn("Modello", 2.4),
+            TableColumn("Codice", 1.8),
+            TableColumn("Batteria", 1.2),
+            TableColumn("Zona", 2.4),
             TableColumn(
-                title = "Test Funzionam.",
+                title = "Test funzionamento",
                 subColumns = listOf(
                     SubColumn("OK", 0.9),
                     SubColumn("NON OK", 1.1)
                 )
             ),
             TableColumn(
-                title = "Test Autonomia",
+                title = "Test autonomia",
                 subColumns = listOf(
                     SubColumn("OK", 0.9),
                     SubColumn("NON OK", 1.1)
                 )
             ),
-            TableColumn("Note", 2.9)
+            TableColumn("Note", 3.0)
         )
 
         val rows = emerg.listaLampade.mapIndexed { idx, lampada ->
@@ -59,16 +59,21 @@ class EmergenzaAttachmentProvider : TechnicalAttachmentProvider {
             val cells = listOf(
                 TechnicalCell.Text(rowNum.toString(), fontSizePt = 7.5),
                 TechnicalCell.Text(lampada.sigla, bold = true, fontSizePt = 7.5),
-                TechnicalCell.Text(lampada.posizione ?: "", align = CellTextAlign.LEFT, fontSizePt = 7.2),
-                TechnicalCell.Text(lampada.modello, align = CellTextAlign.LEFT, fontSizePt = 7.2),
                 TechnicalCell.Text(lampada.produttore ?: "", align = CellTextAlign.CENTER, fontSizePt = 7.2),
+                TechnicalCell.Text(lampada.modello, align = CellTextAlign.LEFT, fontSizePt = 7.2),
+                TechnicalCell.Text(lampada.codice ?: "", align = CellTextAlign.CENTER, fontSizePt = 7.2),
                 TechnicalCell.Text(lampada.autonomia, fontSizePt = 7.5),
-                TechnicalCell.Text(lampada.dataUltimoCambioBatteria ?: "", fontSizePt = 7.2),
+                TechnicalCell.Text(lampada.posizione ?: "", align = CellTextAlign.LEFT, fontSizePt = 7.2),
                 TechnicalCell.Radio(funzRadioName, "OK", "Funzionamento OK"),
                 TechnicalCell.Radio(funzRadioName, "NON_OK", "Funzionamento NON OK"),
                 TechnicalCell.Radio(autRadioName, "OK", "Autonomia OK"),
                 TechnicalCell.Radio(autRadioName, "NON_OK", "Autonomia NON OK"),
-                TechnicalCell.TextInput(noteFieldName, label = "Note", fontSizePt = 8.0)
+                TechnicalCell.TextInput(
+                    fieldName = noteFieldName,
+                    label = "Note",
+                    fontSizePt = 8.0,
+                    initialValue = lampada.note ?: ""
+                )
             )
 
             TechnicalRow(heightCm = 0.58, cells = cells)
