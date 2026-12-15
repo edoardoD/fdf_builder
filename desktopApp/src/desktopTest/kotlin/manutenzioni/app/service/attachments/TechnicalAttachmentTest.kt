@@ -95,9 +95,10 @@ class TechnicalAttachmentTest {
                     sigla = "EM-01",
                     modello = "Beghelli Formula 65",
                     produttore = "Beghelli",
+                    codice = "1499",
                     autonomia = "1h",
                     posizione = "Corridoio Ovest",
-                    dataUltimoCambioBatteria = "2024-05-10"
+                    note = "Verificare fissaggio"
                 ),
                 LampadaEmergenza(
                     sigla = "EM-02",
@@ -118,6 +119,10 @@ class TechnicalAttachmentTest {
         assertEquals("LAMPADE DI EMERGENZA", sheetData.titoloBanner)
         assertContains(sheetData.normative, "UNI 11222")
         assertEquals(2, sheetData.rows.size)
+        assertEquals(
+            listOf("Nr.", "Sigla", "Produttore", "Modello", "Codice", "Batteria", "Zona", "Test funzionamento", "Test autonomia", "Note"),
+            sheetData.columns.map { it.title }
+        )
 
         // Verifica rendering HTML
         val html = renderer.render(sheetData, Periodo(TipoPeriodo.M, 6), "Ospedale Civile")
@@ -125,8 +130,9 @@ class TechnicalAttachmentTest {
         assertContains(html, "sheet--lampade")
         assertContains(html, "EM-01")
         assertContains(html, "Beghelli Formula 65")
+        assertContains(html, "1499")
         assertContains(html, "Corridoio Ovest")
-        assertContains(html, "2024-05-10")
+        assertContains(html, "value=\"Verificare fissaggio\"")
         assertContains(html, "EM-02")
         assertContains(html, "Eaton NEXI 600")
 

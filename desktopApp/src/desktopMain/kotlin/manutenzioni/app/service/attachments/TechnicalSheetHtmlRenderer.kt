@@ -214,8 +214,9 @@ class TechnicalSheetHtmlRenderer {
                     CellTextAlign.RIGHT -> "text-align: right;"
                 }
                 val fontPt = if (cell.fontSizePt < 7.5) 8.0 else cell.fontSizePt
+                val valueAttr = if (cell.initialValue.isNotBlank()) """ value="${escapeHtml(cell.initialValue)}"""" else ""
                 sb.appendLine("""                        <td style="border: 0.0133cm solid #000; padding: 0; ${alignStr} vertical-align: middle;">""")
-                sb.appendLine("""                            <input type="text" name="${cell.fieldName}" id="${cell.fieldName}" placeholder="${escapeHtml(cell.placeholder)}" style="width: 100%; height: 100%; min-height: 0.48cm; line-height: 0.48cm; border: none; outline: none; background: transparent; margin: 0; padding: 0 3px; font-size: ${fontPt}pt; box-sizing: border-box; ${alignStr} vertical-align: middle;" />""")
+                sb.appendLine("""                            <input type="text" name="${cell.fieldName}" id="${cell.fieldName}"$valueAttr placeholder="${escapeHtml(cell.placeholder)}" style="width: 100%; height: 100%; min-height: 0.48cm; line-height: 0.48cm; border: none; outline: none; background: transparent; margin: 0; padding: 0 3px; font-size: ${fontPt}pt; box-sizing: border-box; ${alignStr} vertical-align: middle;" />""")
                 sb.appendLine("""                            <label for="${cell.fieldName}" class="visually-hidden">${escapeHtml(cell.label)}</label>""")
                 sb.appendLine("""                        </td>""")
             }

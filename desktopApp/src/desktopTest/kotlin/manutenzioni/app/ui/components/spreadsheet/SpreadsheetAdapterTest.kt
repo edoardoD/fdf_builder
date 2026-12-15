@@ -1628,15 +1628,21 @@ class SpreadsheetAdapterTest {
                 sigla = "EM-01",
                 modello = "Formula 65 LED",
                 produttore = "Beghelli",
+                codice = "1499",
                 autonomia = "1h",
                 posizione = "Uscita Nord",
-                dataUltimoCambioBatteria = "15/03/2025",
                 note = "OK"
             )
         )
+        assertEquals(
+            listOf("Sigla *", "Produttore", "Modello *", "Codice", "Batteria", "Zona", "Note"),
+            spec.columns(emptyList()).map { it.header }
+        )
+
         val draft0 = spec.toDraft(0, initial[0])
         assertEquals("EM-01", draft0.sigla)
         assertEquals("Formula 65 LED", draft0.modello)
+        assertEquals("1499", draft0.codice)
 
         val duplicated = spec.duplicateDraft(draft0, listOf(draft0))
         assertEquals("EM-02", duplicated.sigla)
@@ -1651,10 +1657,11 @@ class SpreadsheetAdapterTest {
         val result = validated.getOrThrow()
         assertEquals(2, result.size)
         assertEquals("EM-01", result[0].sigla)
+        assertEquals("1499", result[0].codice)
         assertEquals("EM-02", result[1].sigla)
 
-        val invalidDateDraft = draft0.copy(dataUltimoCambioBatteria = "99/99/2025")
-        val invalidResult = convertAndValidateDrafts(listOf(invalidDateDraft), spec)
+        val missingModelloDraft = draft0.copy(modello = "")
+        val invalidResult = convertAndValidateDrafts(listOf(missingModelloDraft), spec)
         assertTrue(invalidResult.isFailure)
     }
 
